@@ -1,0 +1,156 @@
+---
+title: "Home Assistant"
+description: "Integrate the device with Home Assistant via MQTT autodiscovery. Sensor entities are created automatically for meter values, rates, errors, and device diagnostics."
+---
+
+Home Assistant integration is built on top of the MQTT integration. When `HomeassistantDiscovery` is enabled, the device publishes MQTT discovery payloads that Home Assistant uses to automatically create sensor, binary sensor, and button entities — no manual entity configuration required.
+
+## Prerequisites
+
+- An MQTT broker reachable by both the device and Home Assistant
+- MQTT integration enabled and connected in Home Assistant
+- The `[MQTT]` section enabled in `config.ini` with a valid `Uri`
+
+## Setup
+
+<Steps>
+  <Step title="Configure MQTT">
+    Enable the `[MQTT]` section in `config.ini` with at least `Uri` and `MainTopic`. See the [MQTT integration](/integrations/mqtt) page for full MQTT setup instructions.
+  </Step>
+  <Step title="Enable Home Assistant Discovery">
+    Set `HomeassistantDiscovery = true` in the `[MQTT]` section:
+
+    ```ini
+    [MQTT]
+    Uri = mqtt://192.168.1.10:1883
+    MainTopic = watermeter
+    HomeassistantDiscovery = true
+    MeterType = water_m3
+    ```
+  </Step>
+  <Step title="Set the correct MeterType">
+    Set `MeterType` to match the unit your physical meter produces. This determines the Home Assistant device class and unit of measurement assigned to the value and rate sensors.
+
+    | MeterType | HA Device Class (value) | HA Device Class (rate) |
+    |---|---|---|
+    | `water_m3` | `water` | `volume_flow_rate` |
+    | `water_ft3` | `water` | `volume_flow_rate` |
+    | `water_gal_min` | `water` | `volume_flow_rate` |
+    | `gas_m3` | `gas` | `volume_flow_rate` |
+    | `gas_ft3` | `gas` | `volume_flow_rate` |
+    | `energy_wh` | `energy` | `power` |
+    | `energy_kwh` | `energy` | `power` |
+    | `energy_mwh` | `energy` | `power` |
+    | `temperature_c` | `temperature` | — |
+    | `other` | (none) | (none) |
+
+    <Warning>
+      `water_l`, `water_gal`, and `energy_gj` are no longer supported by Home Assistant 2025.7 and later. Entities using these types will fail validation. Use `water_m3` or `water_ft3` and adjust `DecimalShift` if a unit conversion is needed.
+    </Warning>
+  </Step>
+  <Step title="Reboot and verify">
+    Reboot the device. After the first digitization round completes, discovery messages are published and entities appear automatically in Home Assistant under **Settings → Devices & Services → MQTT**.
+  </Step>
+</Steps>
+
+## Auto-Created Entities
+
+The device creates entities grouped under a single Home Assistant device named after the `MainTopic`.
+
+### Per-Sequence Sensor Entities
+
+For each number sequence (default: `main`), the following entities are created:
+
+| Entity | MQTT Topic | State Class | Notes |
+|---|---|---|---|
+| Value | `{maintopic}/{number}/value` | `total_increasing` | Changes to `total` when `AllowNegativeRates = true`; `measurement` for temperature types |
+| Raw Value | `{maintopic}/{number}/raw` | `total_increasing` | Diagnostic |
+| Rate (`{rateUnit}`) | `{maintopic}/{number}/rate_per_time_unit` | `measurement` | Rate in the unit set by `MeterType` |
+| Change since last round | `{maintopic}/{number}/rate_per_digitization_round` | `measurement` | Absolute change per round |
+| Error | `{maintopic}/{number}/error` | — | Diagnostic; empty string when no error |
+| Problem | `{maintopic}/{number}/error` | — | Binary sensor: `ON` when error is present |
+| Timestamp | `{maintopic}/{number}/timestamp` | — | Diagnostic |
+| JSON | `{maintopic}/{number}/json` | — | Diagnostic; full JSON object for the sequence |
+
+### Device Diagnostic Entities
+
+| Entity | MQTT Topic | Device Class |
+|---|---|---|
+| Uptime | `{maintopic}/uptime` | `duration` (seconds) |
+| Free Memory | `{maintopic}/freeMem` | — (bytes) |
+| Wi-Fi RSSI | `{maintopic}/wifiRSSI` | `signal_strength` (dBm) |
+| CPU Temperature | `{maintopic}/CPUtemp` | `temperature` (°C) |
+| Firmware Version | `{maintopic}/fwVersion` | — |
+| Hostname | `{maintopic}/hostname` | — |
+| IP Address | `{maintopic}/IP` | — |
+| MAC Address | `{maintopic}/MAC` | — |
+| Interval | `{maintopic}/interval` | — (minutes) |
+
+### Button Entity
+
+| Entity | Action |
+|---|---|
+| Manual Flow Start | Publishes to `{maintopic}/ctrl/flow_start` to trigger an immediate digitization round |
+
+## State Class and AllowNegativeRates
+
+The `state_class` of the value sensor affects how Home Assistant tracks long-term statistics:
+
+- **`total_increasing`** — the default; used when `AllowNegativeRates = false`. Home Assistant resets the counter when the value decreases (e.g. after a meter rollover).
+- **`total`** — used when `AllowNegativeRates = true`. Home Assistant allows the value to decrease, suitable for meters that can run backwards.
+- **`measurement`** — used for temperature sequences.
+
+To configure `AllowNegativeRates`, add it to the `[PostProcessing]` section:
+
+```ini
+[PostProcessing]
+main.AllowNegativeRates = true
+```
+
+## MQTT Discovery Topic Format
+
+The device publishes discovery payloads to:
+
+```
+homeassistant/{component}/{node_id}/{object_id}/config
+```
+
+Where:
+- `{component}` is `sensor`, `binary_sensor`, or `button`
+- `{node_id}` is the last segment of `MainTopic` (e.g. `watermeter` for `home/basement/watermeter`)
+- `{object_id}` is the field name (e.g. `value`, `raw`, `error`)
+
+Example discovery topic for the main value sensor with `MainTopic = watermeter`:
+
+```
+homeassistant/sensor/watermeter/value/config
+```
+
+## Example Lovelace Card
+
+After discovery, the value sensor can be used directly in a Lovelace dashboard:
+
+```yaml
+type: entities
+title: Water Meter
+entities:
+  - entity: sensor.watermeter_value
+    name: Current Reading
+  - entity: sensor.watermeter_rate_per_time_unit
+    name: Flow Rate
+  - entity: binary_sensor.watermeter_problem
+    name: Error Status
+  - entity: sensor.watermeter_uptime
+    name: Device Uptime
+```
+
+Or as a gauge card:
+
+```yaml
+type: gauge
+entity: sensor.watermeter_value
+name: Water Meter
+unit: m³
+min: 0
+needle: true
+```

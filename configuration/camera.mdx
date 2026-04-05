@@ -1,0 +1,218 @@
+---
+title: "Camera & image settings"
+description: "Configure the OV2640/OV5640 camera sensor, flash LED, and image capture behavior through the [TakeImage] section of config.ini."
+---
+
+The `[TakeImage]` section controls every aspect of image capture: how long to wait before shooting, how the sensor exposes and processes light, whether to mirror or zoom the image, and how bright the flash LED shines.
+
+<Warning>
+  Most camera parameters are marked as **expert parameters**. Changing them incorrectly can make the alignment and AI recognition fail. After changing any camera parameter you must re-capture the reference image and re-define your alignment markers.
+</Warning>
+
+## Example configuration
+
+```ini
+[TakeImage]
+WaitBeforeTakingPicture = 2
+CamGainceiling = x8
+CamQuality = 10
+CamBrightness = 0
+CamContrast = 0
+CamSaturation = 0
+CamSharpness = 0
+CamAutoSharpness = false
+CamSpecialEffect = no_effect
+CamWbMode = auto
+CamAwb = true
+CamAwbGain = true
+CamAec = true
+CamAec2 = true
+CamAeLevel = 2
+CamAecValue = 600
+CamAgc = true
+CamAgcGain = 8
+CamBpc = true
+CamWpc = true
+CamRawGma = true
+CamLenc = true
+CamHmirror = false
+CamVflip = false
+CamDcw = true
+CamDenoise = 0
+CamZoom = false
+CamZoomOffsetX = 0
+CamZoomOffsetY = 0
+CamZoomSize = 0
+LEDIntensity = 50
+Demo = false
+```
+
+## Capture timing
+
+<ParamField path="WaitBeforeTakingPicture" type="number" default="2">
+  Time in seconds to wait between switching the flash LED on and taking the picture. Allows the LED to stabilize and the camera auto-exposure to settle before capture.
+</ParamField>
+
+## Flash LED
+
+<ParamField path="LEDIntensity" type="number" default="50">
+  Flash LED brightness as a percentage from `0` (off) to `100` (full brightness). Lower values reduce glare on reflective meter faces.
+</ParamField>
+
+<Tip>
+  Start with `LEDIntensity = 50` and lower it if digits appear washed out or overexposed. Very high values can create hot spots on shiny meter covers that confuse the AI. This parameter can also be set on the Reference Image configuration page without editing `config.ini` directly.
+</Tip>
+
+## Image quality
+
+<ParamField path="CamQuality" type="number" default="10">
+  JPEG compression quality index from `8` (highest quality, largest file) to `63` (lowest quality, smallest file). Values below `10` can cause system instability.
+</ParamField>
+
+## Exposure control
+
+<ParamField path="CamAec" type="boolean" default="true">
+  **Auto-Exposure-Control.** When `true`, the camera automatically controls exposure. When `false`, the manual `CamAecValue` is used instead.
+</ParamField>
+
+<ParamField path="CamAec2" type="boolean" default="true">
+  **Auto-Exposure-Control 2 (night mode).** When `true`, extends the range of automatic gain control, which can resolve over-exposure and under-exposure issues in low-light conditions.
+</ParamField>
+
+<ParamField path="CamAeLevel" type="number" default="0">
+  **Auto-Exposure-Level.** Exposure offset applied during automatic exposure. Range is `-2` to `2` on OV2640, and `-5` to `5` on OV3660/OV5640. Lower values produce darker images.
+</ParamField>
+
+<ParamField path="CamAecValue" type="number" default="600">
+  **Manual exposure value.** Range `0` to `1200`. Higher values produce brighter images. Only used when `CamAec = false`.
+</ParamField>
+
+## Gain control
+
+<ParamField path="CamAgc" type="boolean" default="true">
+  **Auto-Gain-Control.** When `true`, the camera automatically adjusts sensor gain up to the ceiling set by `CamGainceiling`. When `false`, `CamAgcGain` is used instead.
+</ParamField>
+
+<ParamField path="CamGainceiling" type="string" default="x8">
+  **Gain ceiling.** Maximum gain multiplier when `CamAgc` is enabled. Options: `x2`, `x4`, `x8`, `x16`, `x32`, `x64`, `x128`. Higher gain increases sensor response to light but amplifies noise.
+</ParamField>
+
+<ParamField path="CamAgcGain" type="number" default="8">
+  **Manual gain value.** Range `0` to `30`. Higher values produce brighter images. Only used when `CamAgc = false`.
+</ParamField>
+
+## White balance
+
+<ParamField path="CamAwb" type="boolean" default="true">
+  **Auto-White-Balance.** When `true`, the camera automatically adjusts white balance. When `false`, `CamWbMode` is used instead.
+</ParamField>
+
+<ParamField path="CamAwbGain" type="boolean" default="true">
+  **Auto-White-Balance-Gain.** Enable or disable the auto white balance gain control.
+</ParamField>
+
+<ParamField path="CamWbMode" type="string" default="auto">
+  **White balance preset.** Used when `CamAwb = false`. Options: `auto`, `sunny`, `cloudy`, `office`, `home`.
+</ParamField>
+
+## Image adjustments
+
+<ParamField path="CamBrightness" type="number" default="0">
+  **Brightness.** Range `-2` to `2`. This parameter can also be set on the Reference Image configuration page.
+</ParamField>
+
+<ParamField path="CamContrast" type="number" default="0">
+  **Contrast.** Range `-2` to `2`. This parameter can also be set on the Reference Image configuration page.
+</ParamField>
+
+<ParamField path="CamSaturation" type="number" default="0">
+  **Color saturation.** Range `-2` to `2`. Positive values increase color vibrancy; negative values produce more muted colors. This parameter can also be set on the Reference Image configuration page.
+</ParamField>
+
+<ParamField path="CamSharpness" type="number" default="0">
+  **Sharpness.** Range `-2` to `2`. Positive values increase edge definition; negative values soften edges. Used when `CamAutoSharpness = false`. Note: OV2640 does not officially support sharpness adjustment.
+</ParamField>
+
+<ParamField path="CamAutoSharpness" type="boolean" default="false">
+  **Auto-sharpness.** When `true`, the camera attempts to automatically adjust sharpness. When `false`, the manual `CamSharpness` value is used. Note: OV2640 does not officially support auto-sharpness.
+</ParamField>
+
+<ParamField path="CamSpecialEffect" type="string" default="no_effect">
+  **Special image effect.** Options: `no_effect`, `negative`, `grayscale`, `red`, `green`, `blue`, `retro`. Leave as `no_effect` for normal meter reading.
+</ParamField>
+
+<ParamField path="CamDenoise" type="number" default="0">
+  **Denoise level.** Range `0` to `8`. Only supported on OV3660 and OV5640. Higher values reduce image noise at the cost of detail.
+</ParamField>
+
+## Pixel correction and processing
+
+<ParamField path="CamBpc" type="boolean" default="true">
+  **Black-Pixel-Correction.** Enables black point compensation, making the dark areas of the image darker and more accurate.
+</ParamField>
+
+<ParamField path="CamWpc" type="boolean" default="true">
+  **White-Pixel-Correction.** Enables white point compensation, making the bright areas of the image whiter and more accurate.
+</ParamField>
+
+<ParamField path="CamRawGma" type="boolean" default="true">
+  **Raw gamma correction.** Compensates for the non-linear response of the sensor across different light levels using a gamma curve applied in the RAW domain.
+</ParamField>
+
+<ParamField path="CamLenc" type="boolean" default="true">
+  **Lens correction.** Compensates for light fall-off at the edges of the sensor caused by the lens geometry.
+</ParamField>
+
+<ParamField path="CamDcw" type="boolean" default="true">
+  **Image downsize (DCW).** When `true`, the output image is delivered at the configured resolution (e.g., VGA). When `false`, the sensor outputs at a fixed larger size (UXGA, SVGA, or CIF). Must be `true` when `CamZoom` is enabled.
+</ParamField>
+
+## Orientation
+
+<ParamField path="CamHmirror" type="boolean" default="false">
+  **Horizontal mirror.** When `true`, the image is mirrored left-to-right. Use when the camera is mounted upside-down or reflected.
+</ParamField>
+
+<ParamField path="CamVflip" type="boolean" default="false">
+  **Vertical flip.** When `true`, the image is flipped top-to-bottom. Note: on some OV5640 cameras, combining `CamVflip` with zoom produces a reddish tint.
+</ParamField>
+
+## Digital zoom
+
+<ParamField path="CamZoom" type="boolean" default="false">
+  **Enable digital zoom.** When `true`, the image is cropped and scaled to simulate a zoom effect. Requires `CamDcw = true`. The zoom center defaults to the image center when offsets are zero.
+</ParamField>
+
+<ParamField path="CamZoomSize" type="number" default="0">
+  **Zoom level.** The larger the value, the more the image is zoomed in. Maximum value depends on sensor: OV2640 up to `29`, OV3660 up to `43`, OV5640 up to `59`.
+</ParamField>
+
+<ParamField path="CamZoomOffsetX" type="number" default="0">
+  **Horizontal zoom offset.** Shifts the zoom window left or right from center. Positive values shift right, negative values shift left. Maximum offset depends on `CamZoomSize`. Sensor range: OV2640 `-480` to `480`, OV3660 `-704` to `704`, OV5640 `-960` to `960`.
+</ParamField>
+
+<ParamField path="CamZoomOffsetY" type="number" default="0">
+  **Vertical zoom offset.** Shifts the zoom window up or down from center. Positive values move up, negative values move down. Maximum offset depends on `CamZoomSize`. Sensor range: OV2640 `-360` to `360`, OV3660 `-528` to `528`, OV5640 `-720` to `720`.
+</ParamField>
+
+## Raw image logging
+
+These parameters are commented out by default. Uncomment to enable raw image logging to the SD card.
+
+<ParamField path="RawImagesLocation" type="string" default="/log/source">
+  Path on the SD card where raw captured images are saved for debugging.
+</ParamField>
+
+<ParamField path="RawImagesRetention" type="number" default="15">
+  Number of days to retain raw images. Set to `0` to keep forever.
+</ParamField>
+
+## Demo mode
+
+<ParamField path="Demo" type="boolean" default="false">
+  When `true`, the firmware uses pre-recorded images from the `/demo` folder on the SD card instead of capturing live camera images. Useful for testing configuration without a physical meter.
+</ParamField>
+
+<Note>
+  Demo mode requires a `/demo` folder on the SD card containing the expected image files. Do not enable demo mode in production deployments — all reported values will come from the static demo images rather than the actual meter.
+</Note>

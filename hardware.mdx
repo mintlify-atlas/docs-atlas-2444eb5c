@@ -1,0 +1,84 @@
+---
+title: "Hardware requirements"
+description: "What you need to build an AI on the Edge Device: supported boards, required components, SD card requirements, and optional 3D-printed housings."
+keywords: ["ESP32-CAM", "hardware", "SD card", "3D print", "AiThinker", "components"]
+---
+
+The total hardware cost is under €10. The primary board is the ESP32-CAM, which integrates an ESP32 processor, a camera module, a microSD card slot, and a flash LED on a board roughly 3 × 4.5 × 2 cm.
+
+## Supported boards
+
+The following ESP32-CAM variants are supported:
+
+| Board | Notes |
+|---|---|
+| **AI-Thinker ESP32-CAM** | Primary supported board; most community housings are designed for this layout |
+| **ESP32-Wrover Kit** | Supported via a separate build target |
+| **M5Stack with PSRAM** | Supported via a separate build target |
+| **OV5640 / OV3660 cameras** | Supported in addition to the default OV2640 |
+
+<Note>
+The AI-Thinker ESP32-CAM is the most widely tested and the one all 3D-printed housings are designed for. It is the recommended choice if you are purchasing hardware for this project.
+</Note>
+
+## Required components
+
+- **ESP32-CAM board** (AI-Thinker or compatible) — includes camera, LED flash, and SD card slot
+- **MicroSD card** — any capacity; must be FAT formatted (the factory default for new cards)
+- **USB-to-serial adapter** (FTDI or CH340) — needed for the initial firmware flash over USB; not required for subsequent OTA updates
+- **5 V power supply** — micro-USB or direct 5 V input depending on your board
+
+<Warning>
+The initial firmware flash requires a physical USB connection via a USB-to-serial adapter. The ESP32-CAM does not have a built-in USB interface. After the first flash, all future updates can be done over Wi-Fi (OTA).
+</Warning>
+
+## SD card requirements
+
+The microSD card must be **FAT formatted** before first use. New cards from the factory are typically already FAT formatted.
+
+<Note>
+Insert the SD card before powering on the device for the first time. The firmware checks for the SD card at boot and will start an access point for remote setup if the required configuration files are missing.
+</Note>
+
+During the initial setup via the access point, you upload the SD card contents (a `remote-setup.zip` file from the GitHub releases page) directly to the device. The device extracts and writes the files to the SD card automatically.
+
+If you prefer to set up the SD card manually, you can copy the contents of the release archive to the card directly using a card reader on your computer.
+
+## Optional: 3D-printed housings
+
+The device needs to be mounted flush against the meter face so the camera has a fixed, repeatable view. The community has created 3D-printable housings for common meter types:
+
+| Meter type | Thingiverse link |
+|---|---|
+| Water meter | [thingiverse.com/thing:4573481](https://www.thingiverse.com/thing:4573481) |
+| Power / electricity meter | [thingiverse.com/thing:5028229](https://www.thingiverse.com/thing:5028229) |
+| Gas meter | [thingiverse.com/thing:5224101](https://www.thingiverse.com/thing:5224101) |
+| ESP32-CAM housing only | [thingiverse.com/thing:4571627](https://www.thingiverse.com/thing:4571627) |
+| Top cover and antenna holder | [printables.com/model/452139](https://www.printables.com/model/452139-cover-for-esp32-cam-water-meter) |
+
+## Hardware assembly overview
+
+<Steps>
+  <Step title="Obtain the ESP32-CAM board">
+    Purchase an AI-Thinker ESP32-CAM (or compatible board). Verify it includes the OV2640 camera module attached.
+  </Step>
+  <Step title="Prepare the SD card">
+    Use a new FAT-formatted microSD card, or reformat an existing one as FAT32. Do not copy any files yet — the setup process handles that.
+  </Step>
+  <Step title="Connect the USB-to-serial adapter">
+    Wire your FTDI or CH340 adapter to the ESP32-CAM: TX → RX, RX → TX, GND → GND, 5V → 5V. To enter flash mode, connect GPIO0 to GND before powering on.
+
+    <Note>
+    Some ESP32-CAM breakout boards include a built-in USB-to-serial chip and a flash button, which simplifies this step.
+    </Note>
+  </Step>
+  <Step title="Flash the firmware">
+    Follow the [installation guide](/installation) to flash the firmware over USB.
+  </Step>
+  <Step title="Insert the SD card and power on">
+    After flashing, disconnect GPIO0 from GND, insert the SD card, and power on the board. The device will start in access point mode if configuration files are missing.
+  </Step>
+  <Step title="Mount the device">
+    Use a 3D-printed housing or another method to mount the device with the camera lens centered on your meter face. A stable, consistent mounting position is important for reliable readings.
+  </Step>
+</Steps>

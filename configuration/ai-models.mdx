@@ -1,0 +1,140 @@
+---
+title: "AI models"
+description: "Select the right TensorFlow Lite model for your meter type. The firmware ships with models for digit recognition and analog pointer gauges in quantized and non-quantized variants."
+---
+
+The firmware uses TensorFlow Lite (TFLite) models to interpret cropped ROI images. Two families of models are included:
+
+- **Digit models** (`dig-*`) — classify or regress the value shown by a single printed digit (0–9, or N for a partially-turned digit).
+- **Analog models** (`ana-*`) — regress the angular position of an analog pointer and convert it to a decimal value (0.0–9.9).
+
+Models are stored as `.tflite` files in `/sdcard/config/` and selected via the `Model` parameter in the `[Digits]` and `[Analog]` sections of `config.ini`.
+
+## Naming convention
+
+Model filenames follow a structured naming scheme:
+
+```
+<type>-<variant>_<version>_<size>[_q].tflite
+```
+
+| Segment | Values | Meaning |
+|---|---|---|
+| `<type>` | `dig`, `ana` | Digit or analog gauge model |
+| `<variant>` | `class100`, `class11`, `cont` | Classification or continuous regression; `100` = 100 output classes, `11` = 11 output classes |
+| `<version>` | e.g., `0900`, `1500` | Model training version |
+| `<size>` | `s2`, `s3` | Model size tier (larger = more accurate, slower) |
+| `_q` | optional suffix | Quantized model — smaller and faster, minor accuracy trade-off |
+
+## Available models
+
+<Tabs>
+  <Tab title="Digit models">
+    The following digit model files are included in the firmware SD card image:
+
+    | File | Variant | Quantized |
+    |---|---|---|
+    | `dig-class100-0173-s2-q.tflite` | class100 | Yes |
+    | `dig-class100-0180-s2-q.tflite` | class100 | Yes |
+    | `dig-class100-0182-s2_q.tflite` | class100 | Yes |
+    | `dig-class11_1701_s2.tflite` | class11 | No |
+    | `dig-class11_1900_s2_q.tflite` | class11 | Yes |
+    | `dig-class11_1910_s2_q.tflite` | class11 | Yes |
+    | `dig-cont_0700_s3_q.tflite` | continuous | Yes |
+    | `dig-cont_0712_s3_q.tflite` | continuous | Yes |
+    | `dig-cont_0800_s3_q.tflite` | continuous | Yes |
+    | `dig-cont_0810_s3_q.tflite` | continuous | Yes |
+    | `dig-cont_0900_s3_q.tflite` | continuous | Yes |
+
+    **Recommended default:** `dig-cont_0900_s3_q.tflite`
+
+    To select a digit model:
+
+    ```ini
+    [Digits]
+    Model = /config/dig-cont_0900_s3_q.tflite
+    ```
+
+    ### Variant comparison
+
+    | Variant | Output | `CNNGoodThreshold` | `IgnoreLeadingNaN` |
+    |---|---|---|---|
+    | `class100` | 100 discrete classes (0–9 in 0.1 steps, plus N) | Supported | Supported |
+    | `class11` | 11 discrete classes (0–9 plus N) | Supported | Supported |
+    | `cont` | Continuous float 0.0–9.9 | Not supported | Not applicable |
+
+    Classification models (`class100`, `class11`) output `N` when a digit is partially between two values (transition state). The `IgnoreLeadingNaN` post-processing option strips leading `N` values. Continuous models (`cont`) always output a decimal value and never produce `N`.
+  </Tab>
+  <Tab title="Analog models">
+    The following analog model files are included in the firmware SD card image:
+
+    | File | Version | Quantized |
+    |---|---|---|
+    | `ana-cont_1300_s2.tflite` | 1300 | No |
+    | `ana-cont_1400_s2_q.tflite` | 1400 | Yes |
+    | `ana-cont_1500_s2_q.tflite` | 1500 | Yes |
+
+    **Recommended default:** `ana-cont_1500_s2_q.tflite`
+
+    To select an analog model:
+
+    ```ini
+    [Analog]
+    Model = /config/ana-cont_1500_s2_q.tflite
+    ```
+
+    All available analog models use the continuous (`cont`) variant — they regress the angular position of the pointer needle and output a value in the range 0.0–9.9 representing one full rotation of the sub-dial.
+  </Tab>
+</Tabs>
+
+## Quantized vs. non-quantized models
+
+Quantized models (suffix `_q`) use 8-bit integer weights instead of 32-bit floats. On the ESP32, this results in:
+
+- Smaller file size (approximately 4× smaller)
+- Faster inference (reduced memory bandwidth)
+- Negligible accuracy difference for meter reading tasks
+
+Use quantized models unless you observe systematic recognition errors that do not improve with ROI repositioning or alignment tuning.
+
+## CNNGoodThreshold
+
+<ParamField path="CNNGoodThreshold" type="number" default="0.5">
+  Confidence threshold for classification models. When the model's highest class probability is below this value, the digit is treated as uncertain and may be flagged as an error or held at the previous value, depending on post-processing settings.
+
+  - Range: `0.0` to `1.0`
+  - Lower values accept more readings but may pass uncertain results.
+  - Higher values reject more readings but reduce false positives.
+  - Only applies to `dig-class100`, `dig-class11`, and (in future) `ana-class*` models.
+  - Has no effect on `dig-cont` or `ana-cont` models.
+</ParamField>
+
+## Updating models
+
+<Note>
+  Model files can be updated without disassembling the device. Two methods are available:
+
+  **Via SD card:** Power down the device, remove the SD card, copy the new `.tflite` file to the `/config/` directory, update `config.ini` to point to the new filename, then reinsert the SD card and power up.
+
+  **Via OTA (web interface):** Navigate to **System → OTA Update** and upload a new firmware package. If the firmware package includes updated model files, they are written to the SD card automatically.
+</Note>
+
+## Selecting the right model
+
+Use this decision tree when choosing a model:
+
+1. **What does your meter have?**
+   - Only digits → use a `dig-*` model only.
+   - Only analog sub-dials → use an `ana-*` model only.
+   - Both digits and analog sub-dials → configure both `[Digits]` and `[Analog]` sections.
+
+2. **Do you need leading-NaN handling?** (i.e., does the leftmost digit show a partially-turned roller?)
+   - Yes → use `dig-class100` or `dig-class11`.
+   - No or not applicable → `dig-cont` works well and is simpler.
+
+3. **Do you need extended resolution** (extra decimal from the analog pointer)?
+   - Yes → use `dig-class*` or `dig-cont` model with `main.ExtendedResolution = true` in `[PostProcessing]`.
+
+4. **Prefer speed or accuracy?**
+   - Speed → choose quantized (`_q`) and smaller size tier (`s2`).
+   - Accuracy → choose non-quantized and larger size tier (`s3`), accepting longer inference time.

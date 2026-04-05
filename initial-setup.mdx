@@ -1,0 +1,127 @@
+---
+title: "Initial setup"
+description: "How to configure your AI on the Edge Device for the first time: connecting to the access point, entering Wi-Fi credentials, and running the setup wizard."
+keywords: ["setup", "access point", "Wi-Fi", "wlan.ini", "setup wizard", "ROI", "alignment", "configuration"]
+---
+
+After flashing the firmware, the device walks you through a three-step process: uploading the SD card contents, entering Wi-Fi credentials, and running the setup wizard to teach the device where the meter digits are.
+
+## First boot
+
+<Steps>
+  <Step title="Insert the SD card and power on">
+    Insert a FAT-formatted microSD card and apply power to the ESP32-CAM. The device boots and checks for the required configuration files (`wlan.ini` and `config/config.ini`).
+
+    If either file is missing — which is always the case on a fresh installation — the device starts in access point mode.
+
+    <Tip>
+    The status LED on the board blinks in a specific pattern during access point mode, indicating the device is waiting for configuration.
+    </Tip>
+  </Step>
+
+  <Step title="Connect to the access point">
+    On your phone or computer, look for the Wi-Fi network **AI-on-the-Edge**. This network has no password — connect to it directly.
+
+    Once connected, your device may automatically open a captive portal. If it does not, open a browser and navigate to:
+
+    ```
+    http://192.168.4.1
+    ```
+
+    <Note>
+    The access point supports only one connected client at a time (`EXAMPLE_MAX_STA_CONN = 1`). If you cannot connect, make sure no other device is already connected to the AI-on-the-Edge network.
+    </Note>
+  </Step>
+
+  <Step title="Upload the SD card contents">
+    The setup page shows a three-step process. If the SD card does not yet have the full configuration (step 1 is shown), you need to upload the `remote-setup.zip` file:
+
+    1. Download `AI-on-the-edge-device-sdcard_remote-setup.zip` from the [GitHub releases page](https://github.com/jomjol/AI-on-the-edge-device/releases)
+    2. On the setup page at `192.168.4.1`, click **Choose File** and select the downloaded zip
+    3. Click **Upload File** and wait up to 60 seconds for the upload to complete
+    4. The page reloads automatically when done
+
+    <Warning>
+    Only upload a file whose name contains `remote-setup`. The setup page will warn you if the filename does not match — this helps prevent uploading the wrong file.
+    </Warning>
+  </Step>
+
+  <Step title="Enter your Wi-Fi credentials">
+    After the SD card contents are uploaded, the page moves to step 2: Wi-Fi configuration.
+
+    Enter your network SSID and password, then click **Write wlan.ini**. The credentials are saved to `/wlan.ini` on the SD card.
+
+    <Warning>
+    Wi-Fi credentials are sent to the device unencrypted over the access point connection. Double-check the SSID and password carefully — if they are wrong, you will need to remove the SD card and edit `wlan.ini` manually to correct them.
+    </Warning>
+
+    The `wlan.ini` file supports these settings:
+
+    ```ini
+    ssid = "YourNetworkSSID"
+    password = "YourNetworkPassword"
+
+    ; Optional: set a custom hostname (default is "watermeter")
+    ;hostname = "watermeter"
+
+    ; Optional: use a fixed IP instead of DHCP
+    ;ip = "192.168.1.100"
+    ;gateway = "192.168.1.1"
+    ;netmask = "255.255.255.0"
+    ;dns = "192.168.1.1"
+    ```
+  </Step>
+
+  <Step title="Reboot into your network">
+    Once the Wi-Fi credentials are saved, the page shows step 3: **Reboot**. Click **Reboot to first setup**.
+
+    The device reboots twice during the initialization process, extracting the uploaded zip and writing the files to the SD card. This can take up to 3 minutes before the device appears on your network.
+
+    Find the device IP address in your router's DHCP client list. If mDNS is supported on your network, the device is also reachable by hostname:
+
+    ```
+    http://watermeter
+    ```
+
+    <Tip>
+    If you set a custom hostname in `wlan.ini`, use that hostname instead of `watermeter`.
+    </Tip>
+  </Step>
+
+  <Step title="Run the setup wizard">
+    Open the web interface at your device's IP address or hostname. If `SetupMode = true` is set in `config.ini` (the default for new installations), the setup wizard starts automatically.
+
+    The wizard walks you through 7 steps:
+
+    | Step | What you configure |
+    |---|---|
+    | 0 | Introduction and overview |
+    | 1 | Live camera stream — position the device so the meter face fills the frame |
+    | 2 | Reference image — take a snapshot to use as the alignment reference |
+    | 3 | Alignment markers — mark two reference points on the image so the firmware can correct for rotation and shift |
+    | 4 | Digit ROIs — draw bounding boxes around each digit position |
+    | 5 | Analog ROIs — draw bounding boxes around each analog dial |
+    | 6 | Configuration — review interval, model selection, and other parameters |
+
+    Use the **Next Step** and **Previous Step** buttons to move through the wizard. A progress bar shows which step you are on.
+
+    <Tip>
+    Position the device so the meter face is well-lit by the built-in flash LED and clearly visible in the live stream. Good alignment now means more reliable readings later.
+    </Tip>
+  </Step>
+
+  <Step title="Verify the first reading">
+    After completing the wizard, the device will take its first reading at the next AutoTimer interval. The default interval is **5 minutes**, configured in `config.ini`:
+
+    ```ini
+    [AutoTimer]
+    Interval = 5
+    ```
+
+    You can trigger an immediate reading from the web interface without waiting for the timer. Check the **Overview** page to see the current reading, the processed image with ROIs highlighted, and any error messages.
+
+    <Tip>
+    If the reading shows `N/A` or an error, check the **Overview** page for details. Common issues are misaligned ROIs or insufficient lighting — both can be corrected by re-running the setup wizard.
+    </Tip>
+  </Step>
+</Steps>

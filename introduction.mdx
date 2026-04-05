@@ -1,0 +1,72 @@
+---
+title: "Introduction"
+description: "AI on the Edge Device uses an ESP32-CAM and TensorFlow Lite to digitize analog utility meters — water, gas, and electricity — with no cloud dependency."
+keywords: ["ESP32-CAM", "TensorFlow Lite", "meter digitization", "edge computing", "AI", "water meter", "gas meter", "electricity meter"]
+---
+
+AI on the Edge Device is an open-source firmware for the ESP32-CAM that reads analog utility meters using on-device machine learning. The device takes periodic photos of your meter, extracts the digit and analog dial regions, runs them through TensorFlow Lite models, and produces a numeric reading — all on a microcontroller that costs under €10.
+
+There is no cloud processing. All image recognition runs directly on the ESP32.
+
+## How it works
+
+At a configured interval (default: every 5 minutes), the device illuminates the meter face with its built-in LED, captures a photo, and processes the image locally. The firmware:
+
+1. Aligns the image using reference markers you define during setup
+2. Crops the Regions of Interest (ROIs) for each digit position or analog dial
+3. Runs the cropped regions through TFLite classification models
+4. Assembles the results into a meter reading
+5. Publishes the value via MQTT, InfluxDB, REST API, or Webhooks
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="TensorFlow Lite" icon="microchip">
+    On-device neural network inference using TFLite, with an easy-to-use C++ wrapper. Models run entirely on the ESP32 — no cloud required.
+  </Card>
+  <Card title="Inline image processing" icon="image">
+    Feature detection, image alignment, and ROI extraction happen on the device before any AI inference is performed.
+  </Card>
+  <Card title="Web interface" icon="globe">
+    A built-in web UI lets you configure alignment markers, define ROI regions, monitor readings, and view the live camera stream.
+  </Card>
+  <Card title="OTA updates" icon="arrow-up-circle">
+    Firmware and SD card content can be updated over Wi-Fi directly from the web interface — no USB connection needed after the first flash.
+  </Card>
+  <Card title="MQTT support" icon="radio">
+    Publish meter readings to any MQTT broker. Includes Home Assistant MQTT autodiscovery and Domoticz integration.
+  </Card>
+  <Card title="InfluxDB integration" icon="database">
+    Write readings directly to InfluxDB v1 or v2 for time-series storage and Grafana dashboards.
+  </Card>
+  <Card title="REST API" icon="code">
+    A built-in REST API exposes the current reading, raw value, error state, and more for integration with any system.
+  </Card>
+  <Card title="OpenMetrics / Prometheus" icon="chart-bar">
+    A Prometheus-compatible `/metrics` endpoint lets you scrape readings with standard monitoring tools.
+  </Card>
+  <Card title="GPIO support" icon="cpu">
+    Configurable GPIO pins for external sensors or outputs, including WS2812 LED support.
+  </Card>
+  <Card title="Home Assistant" icon="home">
+    Full Home Assistant integration via MQTT autodiscovery. Meter readings appear automatically as entities with correct device classes and state classes.
+  </Card>
+</CardGroup>
+
+## Supported meter types
+
+The firmware works with any meter that has visible digits or analog dials:
+
+- **Water meters** — the most common use case; both drum-style digit counters and pointer dials are supported
+- **Gas meters** — analog dial-style meters with multiple pointers
+- **Electricity meters** — digital LED/LCD displays or analog disc meters
+
+The setup wizard helps you define the exact regions of your specific meter face, so the firmware adapts to whatever meter you have.
+
+## Next step
+
+To get started, check what hardware you need.
+
+<Card title="Hardware requirements" icon="wrench" href="/hardware">
+  See the required components and supported boards before purchasing anything.
+</Card>

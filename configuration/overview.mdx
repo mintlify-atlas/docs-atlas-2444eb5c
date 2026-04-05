@@ -1,0 +1,206 @@
+---
+title: "Configuration overview"
+description: "All firmware settings are controlled through a single INI file stored on the SD card. This page explains each configuration section and links to detailed parameter docs."
+---
+
+The ESP32-CAM firmware reads its configuration from `/sdcard/config/config.ini` at boot time. Every aspect of behavior — camera exposure, alignment markers, AI model selection, post-processing rules, and MQTT publishing — is controlled by this single file.
+
+<Note>
+  You do not need to access the SD card directly. The built-in web interface provides a configuration editor at **Settings → Configuration** that reads and writes `config.ini` over the network.
+</Note>
+
+## Configuration sections
+
+| Section | Purpose |
+|---|---|
+| `[TakeImage]` | Camera sensor settings, LED intensity, and image capture timing |
+| `[Alignment]` | Reference image markers and rotation correction |
+| `[Digits]` | TFLite model for digit ROIs and recognition regions |
+| `[Analog]` | TFLite model for analog pointer ROIs and recognition regions |
+| `[PostProcessing]` | Value validation, decimal shifting, rate limiting |
+| `[MQTT]` | MQTT broker connection and topic settings |
+| `[InfluxDB]` | InfluxDB v1 connection and measurement settings |
+| `[InfluxDBv2]` | InfluxDB v2 connection, bucket, and token settings |
+| `[Webhook]` | HTTP webhook URL and API key |
+| `[GPIO]` | GPIO pin modes and onboard LED configuration |
+| `[AutoTimer]` | Digitization interval in minutes |
+| `[DataLogging]` | CSV data logging to SD card |
+| `[Debug]` | Log level and log file retention |
+| `[System]` | Time zone, NTP server, hostname, CPU frequency |
+
+## Full config.ini
+
+The following is the default `config.ini` shipped with the firmware. Lines beginning with `;` are comments and disabled settings.
+
+```ini
+[TakeImage]
+;RawImagesLocation = /log/source
+;RawImagesRetention = 15
+WaitBeforeTakingPicture = 2
+CamGainceiling = x8
+CamQuality = 10
+CamBrightness = 0
+CamContrast = 0
+CamSaturation = 0
+CamSharpness = 0
+CamAutoSharpness = false
+CamSpecialEffect = no_effect
+CamWbMode = auto
+CamAwb = true
+CamAwbGain = true
+CamAec = true
+CamAec2 = true
+CamAeLevel = 2
+CamAecValue = 600
+CamAgc = true
+CamAgcGain = 8
+CamBpc = true
+CamWpc = true
+CamRawGma = true
+CamLenc = true
+CamHmirror = false
+CamVflip = false
+CamDcw = true
+CamDenoise = 0
+CamZoom = false
+CamZoomOffsetX = 0
+CamZoomOffsetY = 0
+CamZoomSize = 0
+LEDIntensity = 50
+Demo = false
+
+[Alignment]
+InitialRotate = 0.0
+SearchFieldX = 20
+SearchFieldY = 20
+AlignmentAlgo = default
+/config/ref0.jpg 103 271
+/config/ref1.jpg 442 142
+
+[Digits]
+Model = /config/dig-cont_0900_s3_q.tflite
+CNNGoodThreshold = 0.5
+;ROIImagesLocation = /log/digit
+;ROIImagesRetention = 3
+main.dig1 294 126 30 54 false
+main.dig2 343 126 30 54 false
+main.dig3 391 126 30 54 false
+
+[Analog]
+Model = /config/ana-cont_1500_s2_q.tflite
+CNNGoodThreshold = 0.5
+;ROIImagesLocation = /log/analog
+;ROIImagesRetention = 3
+main.ana1 432 230 92 92 false
+main.ana2 379 332 92 92 false
+main.ana3 283 374 92 92 false
+main.ana4 155 328 92 92 false
+
+[PostProcessing]
+main.DecimalShift = 0
+main.AnalogDigitTransitionStart = 9.2
+main.ChangeRateThreshold = 2
+PreValueUse = true
+PreValueAgeStartup = 720
+main.AllowNegativeRates = false
+main.MaxRateValue = 0.05
+;main.MaxRateType = AbsoluteChange
+main.ExtendedResolution = false
+main.IgnoreLeadingNaN = false
+ErrorMessage = true
+main.CheckDigitIncreaseConsistency = false
+
+;[MQTT]
+;Uri = mqtt://IP-ADRESS:1883
+;MainTopic = watermeter
+;ClientID = watermeter
+;user = USERNAME
+;password = PASSWORD
+RetainMessages = false
+HomeassistantDiscovery = false
+;MeterType = other
+;CACert = /config/certs/RootCA.pem
+;ClientCert = /config/certs/client.pem.crt
+;ClientKey = /config/certs/client.pem.key
+;ValidateServerCert = true
+;DomoticzTopicIn = domoticz/in
+;main.DomoticzIDX = 0
+
+;[InfluxDB]
+;Uri = undefined
+;Database = undefined
+;user = undefined
+;password = undefined
+;main.Measurement = undefined
+;main.Field = undefined
+
+;[InfluxDBv2]
+;Uri = undefined
+;Bucket = undefined
+;Org = undefined
+;Token = undefined
+;main.Measurement = undefined
+;main.Field = undefined
+
+;[Webhook]
+;Uri = undefined
+;ApiKey = undefined
+;UploadImg = 0
+
+;[GPIO]
+;MainTopicMQTT = wasserzaehler/GPIO
+;IO0 = input disabled 10 false false
+;IO1 = input disabled 10 false false
+;IO3 = input disabled 10 false false
+;IO4 = built-in-led disabled 10 false false
+;IO12 = input-pullup disabled 10 false false
+;IO13 = input-pullup disabled 10 false false
+LEDType = WS2812
+LEDNumbers = 2
+LEDColor = 150 150 150
+
+[AutoTimer]
+Interval = 5
+
+[DataLogging]
+DataLogActive = true
+DataFilesRetention = 3
+
+[Debug]
+LogLevel = 1
+LogfilesRetention = 3
+
+[System]
+TimeZone = CET-1CEST,M3.5.0,M10.5.0/3
+;TimeServer = pool.ntp.org
+;Hostname = undefined
+RSSIThreshold = -75
+CPUFrequency = 160
+Tooltip = true
+SetupMode = true
+```
+
+## File location
+
+The file must be present at `/sdcard/config/config.ini` on the SD card. The SD card is formatted as FAT32 and is mounted at `/sdcard` by the firmware.
+
+## Web interface editor
+
+Navigate to **Settings → Configuration** in the web interface to edit the file. Changes take effect after clicking **Save & Reboot**. The editor validates syntax before saving and highlights unknown parameters.
+
+## Detailed parameter docs
+
+<CardGroup cols={2}>
+  <Card title="Camera & image settings" icon="camera" href="/configuration/camera">
+    All `[TakeImage]` parameters: exposure, gain, white balance, zoom, and LED intensity.
+  </Card>
+  <Card title="Alignment & ROI setup" icon="crosshairs" href="/configuration/alignment-roi">
+    Reference marker configuration, rotation correction, and region-of-interest definitions for digits and analog pointers.
+  </Card>
+  <Card title="AI models" icon="brain" href="/configuration/ai-models">
+    TFLite model selection for digit classification and analog gauge recognition.
+  </Card>
+  <Card title="Post-processing" icon="sliders" href="/configuration/post-processing">
+    Value validation, rate limiting, decimal shifting, data logging, and timer settings.
+  </Card>
+</CardGroup>

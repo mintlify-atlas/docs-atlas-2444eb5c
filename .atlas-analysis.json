@@ -1,0 +1,84 @@
+{
+  "projectType": "general",
+  "projectName": "AI on the Edge Device",
+  "projectDescription": "An ESP32-CAM based edge AI device that digitizes analog utility meters (water, gas, electricity) and exposes readings via MQTT, InfluxDB, REST API, and Home Assistant.",
+  "theme": "almond",
+  "primaryColor": "#2A9D8F",
+  "lightColor": "#E8F6F5",
+  "darkColor": "#1A6B63",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "hardware",
+              "installation",
+              "initial-setup"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/camera",
+              "configuration/alignment-roi",
+              "configuration/ai-models",
+              "configuration/post-processing"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/mqtt",
+              "integrations/influxdb",
+              "integrations/home-assistant",
+              "integrations/rest-api",
+              "integrations/webhook"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/build-from-source",
+              "advanced/gpio",
+              "advanced/troubleshooting",
+              "advanced/faq"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "TensorFlow Lite (TFLite) on-device AI for digit and analog meter recognition",
+    "Inline image processing with alignment, ROI extraction, and CNN inference",
+    "Web interface for configuration, administration, and live camera stream",
+    "OTA (Over-the-Air) firmware updates via Wi-Fi",
+    "MQTT protocol support with Home Assistant autodiscovery",
+    "InfluxDB v1 and v2 integration for time-series data logging",
+    "REST API for reading current meter values as text, HTML, or JSON",
+    "OpenMetrics/Prometheus endpoint for observability",
+    "GPIO support for external sensors and smart LEDs",
+    "Webhook support for custom HTTP integrations"
+  ],
+  "publicApiSurface": [
+    "GET /value — Current meter reading as plain text",
+    "GET /json — Current meter reading as JSON",
+    "GET /statusflow — Current flow status",
+    "GET /flow_start — Trigger a new measurement cycle",
+    "GET /setPreValue — Set the previous/preset meter value",
+    "GET /stream — Live MJPEG camera stream",
+    "GET /metrics — OpenMetrics/Prometheus endpoint",
+    "GET /cpu_temperature — CPU temperature",
+    "GET /rssi — Wi-Fi signal strength",
+    "GET /uptime — Device uptime",
+    "GET /date — Current date and time",
+    "GET /sysinfo — System information (JSON)",
+    "MQTT topics: {maintopic}/value, {maintopic}/raw, {maintopic}/error, {maintopic}/rate_per_time_unit",
+    "InfluxDB measurement fields: value, raw, error, rate"
+  ]
+}

@@ -1,0 +1,190 @@
+---
+title: "Alignment & ROI setup"
+description: "Configure the two reference markers used to correct image rotation and shift, then define regions of interest (ROIs) for each digit and analog pointer the AI should read."
+---
+
+The firmware captures a new image every cycle. Because the camera may vibrate slightly or the meter may shift, the image position and angle can vary between captures. The alignment system corrects this by locating two known reference points in the live image and computing the affine transform needed to match a reference image taken during setup.
+
+After alignment, each region of interest (ROI) — a rectangular crop around a single digit or analog pointer — is extracted and passed to the AI model for recognition.
+
+## Alignment concept
+
+Two small reference images (`ref0.jpg` and `ref1.jpg`) are stored in `/sdcard/config/`. These are extracted from the first reference image you capture. During each digitization cycle:
+
+1. The firmware searches for each reference patch within a search window around its known coordinates.
+2. The offset between expected and actual position is used to compute a correction transform.
+3. The corrected image is cropped into ROIs and fed to the AI.
+
+## Setting up alignment via the web interface
+
+<Steps>
+  <Step title="Capture a reference image">
+    Navigate to **Configuration → Reference Image** in the web interface. Click **Take Reference Image** to capture the meter in its current state. This image becomes the baseline for all future alignment.
+  </Step>
+  <Step title="Place reference markers">
+    On the reference image, click two stable, high-contrast points on the meter face that will not move between readings (e.g., screws, corners of the meter housing, or printed marks). Avoid areas that might change, such as the digits themselves.
+  </Step>
+  <Step title="Define ROIs">
+    For each digit or analog pointer you want to read, draw a rectangle around it. The web interface records the position and size of each ROI. Name each ROI using the format `<number>.<name>` (e.g., `main.dig1`, `main.ana1`).
+  </Step>
+  <Step title="Save and test">
+    Click **Save** to write the updated `config.ini`. Trigger a manual digitization round and inspect the aligned image and cropped ROIs in the log viewer to verify positioning is correct.
+  </Step>
+</Steps>
+
+## [Alignment] section
+
+```ini
+[Alignment]
+InitialRotate = 0.0
+SearchFieldX = 20
+SearchFieldY = 20
+AlignmentAlgo = default
+/config/ref0.jpg 103 271
+/config/ref1.jpg 442 142
+```
+
+### Reference marker format
+
+Each reference marker is specified as a path to the patch image followed by the X and Y pixel coordinates of its center in the reference image:
+
+```ini
+/config/ref0.jpg X Y
+/config/ref1.jpg X Y
+```
+
+For example, `/config/ref0.jpg 103 271` means the patch stored in `ref0.jpg` is located at pixel (103, 271) in the reference image.
+
+### Parameters
+
+<ParamField path="InitialRotate" type="number" default="0.0">
+  Initial rotation applied to the raw camera image before alignment is attempted, in degrees. Range: `-360` to `+360`. Use this when the camera is mounted at a fixed angle that is not correctable through physical adjustment. After changing this value, recapture the reference image and re-define alignment markers.
+</ParamField>
+
+<ParamField path="SearchFieldX" type="number" default="20">
+  Width in pixels of the search window in which each reference patch is located. Larger values tolerate more shift between captures but increase computation time quadratically. Keep as small as possible.
+</ParamField>
+
+<ParamField path="SearchFieldY" type="number" default="20">
+  Height in pixels of the search window in which each reference patch is located. Same performance trade-off as `SearchFieldX`.
+</ParamField>
+
+<ParamField path="AlignmentAlgo" type="string" default="default">
+  Algorithm used for the alignment step. Options:
+
+  - `default` — Uses only the red color channel. Fast and sufficient for most setups.
+  - `HighAccuracy` — Uses all three color channels. Approximately 3× slower but more precise.
+  - `Fast` — Uses `HighAccuracy` on the first run, then only checks for image shift on subsequent runs.
+  - `Off` — Disables alignment entirely. Use only if the camera is perfectly fixed.
+</ParamField>
+
+## [Digits] section
+
+The `[Digits]` section defines the TFLite model for digit recognition and the ROIs for each individual digit.
+
+```ini
+[Digits]
+Model = /config/dig-cont_0900_s3_q.tflite
+CNNGoodThreshold = 0.5
+;ROIImagesLocation = /log/digit
+;ROIImagesRetention = 3
+main.dig1 294 126 30 54 false
+main.dig2 343 126 30 54 false
+main.dig3 391 126 30 54 false
+```
+
+### ROI entry format
+
+Each ROI line follows this format:
+
+```
+<number>.<name> X Y W H mirror
+```
+
+| Field | Description |
+|---|---|
+| `<number>.<name>` | Identifier for this ROI. `<number>` groups ROIs into a reading sequence (e.g., `main`). `<name>` distinguishes individual ROIs within that sequence (e.g., `dig1`, `dig2`). |
+| `X` | X coordinate of the top-left corner of the ROI in the aligned image, in pixels. |
+| `Y` | Y coordinate of the top-left corner of the ROI in the aligned image, in pixels. |
+| `W` | Width of the ROI in pixels. |
+| `H` | Height of the ROI in pixels. |
+| `mirror` | `true` to horizontally mirror the cropped ROI before passing it to the AI model, `false` otherwise. |
+
+### Parameters
+
+<ParamField path="Model" type="string" default="/config/dig-cont_0900_s3_q.tflite">
+  Path to the TFLite model file used for digit recognition. See [AI models](/configuration/ai-models) for details on available models and when to use each one.
+</ParamField>
+
+<ParamField path="CNNGoodThreshold" type="number" default="0.5">
+  Confidence threshold for digit classification. A reading is accepted only when the model's confidence score exceeds this value. Range: `0.0` to `1.0`. Only meaningful for `dig-class100` models — continuous models do not produce a confidence score.
+</ParamField>
+
+<ParamField path="ROIImagesLocation" type="string" default="/log/digit">
+  Path on the SD card where individual digit ROI images are saved for debugging. Commented out by default. Enable to inspect the crops fed to the AI.
+</ParamField>
+
+<ParamField path="ROIImagesRetention" type="number" default="3">
+  Number of days to retain saved ROI images. Set to `0` to keep forever.
+</ParamField>
+
+<Warning>
+  Logging ROI images writes to the SD card on every digitization cycle. SD cards have limited write cycles and the firmware does not perform wear leveling. Enable ROI image logging only for debugging, then disable it once the issue is resolved.
+</Warning>
+
+## [Analog] section
+
+The `[Analog]` section works identically to `[Digits]` but uses a model trained for analog pointer gauges. ROIs must be square and sized to capture the full pointer sweep area.
+
+```ini
+[Analog]
+Model = /config/ana-cont_1500_s2_q.tflite
+CNNGoodThreshold = 0.5
+;ROIImagesLocation = /log/analog
+;ROIImagesRetention = 3
+main.ana1 432 230 92 92 false
+main.ana2 379 332 92 92 false
+main.ana3 283 374 92 92 false
+main.ana4 155 328 92 92 false
+```
+
+<ParamField path="Model" type="string" default="/config/ana-cont_1500_s2_q.tflite">
+  Path to the TFLite model file used for analog pointer recognition. See [AI models](/configuration/ai-models) for details.
+</ParamField>
+
+<ParamField path="CNNGoodThreshold" type="number" default="0.5">
+  Confidence threshold for analog classification. Only meaningful for `ana-class100` models.
+</ParamField>
+
+<ParamField path="ROIImagesLocation" type="string" default="/log/analog">
+  Path on the SD card where individual analog ROI images are saved for debugging. Commented out by default.
+</ParamField>
+
+<ParamField path="ROIImagesRetention" type="number" default="3">
+  Number of days to retain saved analog ROI images. Set to `0` to keep forever.
+</ParamField>
+
+## Mixed digit and analog meters
+
+Many meters combine a row of digital digits with a set of analog sub-dial pointers. Define both `[Digits]` and `[Analog]` sections simultaneously. The firmware reads digits and analog pointers independently and combines them into a single value using the post-processing rules in `[PostProcessing]`.
+
+The ROI names in both sections must share the same `<number>` prefix (e.g., `main`) for the firmware to combine them into one reading sequence. For example:
+
+```ini
+[Digits]
+Model = /config/dig-cont_0900_s3_q.tflite
+CNNGoodThreshold = 0.5
+main.dig1 294 126 30 54 false
+main.dig2 343 126 30 54 false
+main.dig3 391 126 30 54 false
+
+[Analog]
+Model = /config/ana-cont_1500_s2_q.tflite
+CNNGoodThreshold = 0.5
+main.ana1 432 230 92 92 false
+main.ana2 379 332 92 92 false
+main.ana3 283 374 92 92 false
+main.ana4 155 328 92 92 false
+```
+
+This produces a combined reading named `main` that concatenates the digit values with the analog pointer values.

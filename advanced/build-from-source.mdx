@@ -1,0 +1,145 @@
+---
+title: "Build from source"
+description: "Compile and flash the AI-on-the-Edge-Device firmware from source using PlatformIO."
+---
+
+## Prerequisites
+
+Before building, ensure the following tools are installed:
+
+- **Git** — to clone the repository and manage submodules
+- **PlatformIO** — either as a [VS Code extension](https://platformio.org/install/ide?install=vscode) or the [PlatformIO CLI](https://docs.platformio.org/en/latest/core/installation/index.html)
+- **Python 3** — required by PlatformIO
+
+<Note>
+  On Ubuntu, you may need to install the `python3-venv` package before PlatformIO works correctly:
+  ```bash
+  sudo apt-get install python3-venv
+  ```
+</Note>
+
+<Warning>
+  The initial flash **requires a physical USB connection** via a USB-to-TTL adapter. OTA (over-the-air) updates are only possible after the firmware has been flashed at least once via USB.
+</Warning>
+
+---
+
+## Build environments
+
+The `platformio.ini` defines several build environments. The primary one for normal use is `esp32cam`:
+
+| Environment | Description |
+|---|---|
+| `esp32cam` | Production build — default, includes MQTT, InfluxDB, Webhook, SoftAP |
+| `esp32cam-dev` | Development build with clang-tidy flags |
+| `esp32cam-debug` | All debug flags enabled (`DEBUG_DETAIL_ON`, `DEBUG_ENABLE_SYSINFO`, `DEBUG_ENABLE_PERFMON`) |
+| `esp32cam-no-softap` | Like `esp32cam` but without SoftAP support (saves ~28 KB flash) |
+| `esp32cam-dev-himem` | Enables 8 MB PSRAM support |
+| `esp32cam-board-rev3` | Targets ESP32-CAM board revision 3 |
+| `esp32cam-cpu-freq-240` | Sets CPU frequency to 240 MHz instead of the default 160 MHz |
+
+The default environment is `esp32cam`, defined by:
+
+```ini
+[platformio]
+src_dir = main
+default_envs = esp32cam
+```
+
+---
+
+## Build steps
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/jomjol/AI-on-the-edge-device.git
+    cd AI-on-the-edge-device
+    git checkout main
+    ```
+  </Step>
+
+  <Step title="Initialize submodules">
+    The firmware depends on several Git submodules (TFLite Micro, esp32-camera, etc.). Initialize them all at once:
+    ```bash
+    git submodule update --init
+    ```
+  </Step>
+
+  <Step title="Prepare the SD card">
+    Copy the contents of the `sd-card/` directory to a FAT32-formatted micro SD card, and edit `wlan.ini` with your Wi-Fi credentials before inserting it into the ESP32-CAM.
+  </Step>
+
+  <Step title="Build the firmware">
+    <CodeGroup>
+      ```bash Terminal
+      cd code
+      platformio run --environment esp32cam
+      ```
+
+      ```bash VS Code
+      # Open the code/ directory in VS Code with the PlatformIO extension installed:
+      cd AI-on-the-edge-device/code && code .
+
+      # Then click the Build button (checkmark) in the PlatformIO toolbar,
+      # or open a PlatformIO terminal and run:
+      platformio run --environment esp32cam
+      ```
+    </CodeGroup>
+
+    Build artifacts are placed in `code/.pio/build/esp32cam/`. The files uploaded to the device are:
+    - `bootloader.bin`
+    - `partitions.bin`
+    - `firmware.bin`
+  </Step>
+
+  <Step title="(Optional) Erase flash">
+    If flashing onto a previously used device, erase its flash first to avoid stale configuration issues:
+    ```bash
+    pio run --target erase
+    ```
+  </Step>
+
+  <Step title="Upload the firmware">
+    Connect the ESP32-CAM via a USB-to-TTL adapter and flash:
+    ```bash
+    pio run --target upload --upload-port /dev/ttyUSB0
+    ```
+
+    Alternatively, set the upload port permanently in `platformio.ini`:
+    ```ini
+    upload_port = /dev/ttyUSB0
+    ```
+
+    Then simply run:
+    ```bash
+    pio run --target upload
+    ```
+  </Step>
+
+  <Step title="Monitor serial output">
+    After flashing, monitor the device logs via UART at 115200 baud:
+    ```bash
+    pio device monitor -p /dev/ttyUSB0
+    ```
+
+    The monitor speed is configured in `platformio.ini` as `monitor_speed = 115200`.
+  </Step>
+</Steps>
+
+---
+
+## Updating submodules
+
+When a submodule (e.g., `tflite-micro-example`) needs to be updated to a specific version:
+
+```bash
+cd components/<submodule-name>
+git checkout <VERSION_HASH>
+cd ../../
+git submodule update --init
+```
+
+<Note>
+  You may need to manually delete the relevant directory under `components/` before running `git submodule update --init`, as Git does not always remove stale files automatically during checkout.
+</Note>

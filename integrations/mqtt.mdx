@@ -1,0 +1,180 @@
+---
+title: "MQTT"
+description: "Publish meter readings and device diagnostics to any MQTT broker, with optional TLS encryption, Home Assistant autodiscovery, and Domoticz support."
+---
+
+The device can publish meter values and system diagnostics to an MQTT broker after every digitization round. MQTT is disabled by default and must be enabled by uncommenting the `[MQTT]` section in `config.ini`.
+
+## Enabling MQTT
+
+<Steps>
+  <Step title="Open config.ini">
+    Access `config.ini` via the web UI under **System → Edit Config** or directly on the SD card at `/config/config.ini`.
+  </Step>
+  <Step title="Uncomment the [MQTT] section">
+    Remove the leading semicolons from the `[MQTT]` section header and the parameters you want to use:
+
+    ```ini
+    [MQTT]
+    Uri = mqtt://192.168.1.10:1883
+    MainTopic = watermeter
+    ClientID = watermeter
+    ;user = USERNAME
+    ;password = PASSWORD
+    RetainMessages = false
+    HomeassistantDiscovery = false
+    ;MeterType = water_m3
+    ```
+  </Step>
+  <Step title="Set the broker URI">
+    Set `Uri` to the address of your MQTT broker. Use `mqtt://` for plain connections and `mqtts://` for TLS-encrypted connections.
+  </Step>
+  <Step title="Save and reboot">
+    Save the file and reboot the device. It will connect to the broker on startup and begin publishing topics after the first digitization round completes.
+  </Step>
+</Steps>
+
+## Configuration Parameters
+
+### Connection
+
+<ParamField path="Uri" type="string" required>
+  URI of the MQTT broker including protocol and port. Use `mqtt://` for plain MQTT or `mqtts://` for TLS.
+
+  Examples:
+  - `mqtt://192.168.1.10:1883`
+  - `mqtts://broker.example.com:8883`
+</ParamField>
+
+<ParamField path="MainTopic" type="string" default="watermeter">
+  Base MQTT topic under which all meter values and system data are published. Individual reading topics are formed as `{MainTopic}/{number}/{result}`.
+
+  The topic may contain `/` to create nested levels, for example `basement/meters/watermeter`. When Home Assistant autodiscovery is enabled, only the final segment is used as the node ID.
+</ParamField>
+
+<ParamField path="ClientID" type="string" default="watermeter">
+  Client identifier used to connect to the MQTT broker. If omitted, the device hostname is used.
+</ParamField>
+
+<ParamField path="user" type="string">
+  Username for MQTT broker authentication. Leave commented out if the broker does not require authentication.
+</ParamField>
+
+<ParamField path="password" type="string">
+  Password for MQTT broker authentication.
+</ParamField>
+
+<ParamField path="RetainMessages" type="boolean" default="false">
+  When `true`, the broker stores the last published value for each topic and delivers it immediately to new subscribers.
+
+  <Warning>
+    Setting this to `false` does **not** clear previously retained messages from the broker. Retained messages must be deleted manually by publishing an empty payload to each topic.
+  </Warning>
+</ParamField>
+
+### Home Assistant
+
+<ParamField path="HomeassistantDiscovery" type="boolean" default="false">
+  When `true`, the device publishes MQTT discovery payloads to the `homeassistant/` prefix so Home Assistant automatically creates sensor entities. See [Home Assistant integration](/integrations/home-assistant) for full details.
+</ParamField>
+
+<ParamField path="MeterType" type="string" default="other">
+  Meter type used to set the correct Home Assistant device class and unit of measurement. Must match the unit the meter actually produces.
+
+  | Value | Unit | Rate Unit |
+  |---|---|---|
+  | `other` | — | — |
+  | `water_m3` | m³ | m³/h |
+  | `water_ft3` | ft³ | ft³/min |
+  | `water_gal_min` | gal | gal/min |
+  | `gas_m3` | m³ | m³/h |
+  | `gas_ft3` | ft³ | ft³/min |
+  | `energy_wh` | Wh | W |
+  | `energy_kwh` | kWh | kW |
+  | `energy_mwh` | MWh | MW |
+  | `temperature_c` | °C | °C/min |
+  | `temperature_f` | °F | °F/min |
+  | `temperature_k` | K | K/min |
+
+  <Warning>
+    `water_l`, `water_gal`, and `energy_gj` are not supported by Home Assistant 2025.7 and later. Using them will result in invalid entity configurations.
+  </Warning>
+</ParamField>
+
+### TLS / SSL
+
+<Note>
+  Certificate files must be placed on the SD card and referenced by their path relative to the SD card root (e.g. `/config/certs/RootCA.pem`). When using TLS, change the URI protocol to `mqtts://` and the port to `8883`. Only certificates up to 4096-bit are supported.
+</Note>
+
+<ParamField path="CACert" type="string">
+  Path to the CA certificate file on the SD card (e.g. `/config/certs/RootCA.pem`). Used by the client to verify the broker's identity. This is the first part of the mTLS handshake.
+
+  **Expert parameter.**
+</ParamField>
+
+<ParamField path="ClientCert" type="string">
+  Path to the client certificate file on the SD card (e.g. `/config/certs/client.pem.crt`). Used to prove the device's identity to the broker. Must be set together with `ClientKey`.
+
+  **Expert parameter.**
+</ParamField>
+
+<ParamField path="ClientKey" type="string">
+  Path to the client private key file on the SD card (e.g. `/config/certs/client.pem.key`). Must be set together with `ClientCert`.
+
+  **Expert parameter.**
+</ParamField>
+
+<ParamField path="ValidateServerCert" type="boolean" default="true">
+  When `true`, the broker's certificate CN field is validated against the hostname in `Uri`. Disabling this reduces security and makes the connection susceptible to man-in-the-middle attacks.
+
+  **Expert parameter.**
+</ParamField>
+
+### Domoticz
+
+<ParamField path="DomoticzTopicIn" type="string" default="domoticz/in">
+  The Domoticz MQTT "in" topic as configured on the Domoticz **MQTT Client Gateway** setup page. Requires `main.DomoticzIDX` to be set.
+</ParamField>
+
+<ParamField path="main.DomoticzIDX" type="integer" default="0">
+  The Domoticz device Idx number for the counter. Obtain this from the Domoticz device list. The `main.` prefix corresponds to the number sequence name defined in the ROI configuration.
+</ParamField>
+
+## Published Topics
+
+All topics are published after every completed digitization round. Replace `{maintopic}` with the configured `MainTopic` value and `{number}` with the sequence name (e.g. `main`).
+
+### Meter Value Topics
+
+| Topic | Description |
+|---|---|
+| `{maintopic}/{number}/value` | Current meter reading after post-processing |
+| `{maintopic}/{number}/raw` | Raw reading before post-processing |
+| `{maintopic}/{number}/error` | Error message if the reading failed, otherwise empty |
+| `{maintopic}/{number}/rate` | Rate of change in units per minute (legacy) |
+| `{maintopic}/{number}/rate_per_time_unit` | Rate of change in the unit configured by `MeterType` (e.g. m³/h) |
+| `{maintopic}/{number}/rate_per_digitization_round` | Absolute change since the last digitization round |
+| `{maintopic}/{number}/timestamp` | ISO 8601 timestamp of the last successful reading |
+| `{maintopic}/{number}/json` | All values for this sequence as a JSON object |
+
+### System Topics
+
+| Topic | Description |
+|---|---|
+| `{maintopic}/uptime` | Device uptime in seconds |
+| `{maintopic}/freeMem` | Free heap memory in bytes |
+| `{maintopic}/wifiRSSI` | Wi-Fi signal strength in dBm |
+| `{maintopic}/CPUtemp` | CPU temperature in °C |
+| `{maintopic}/fwVersion` | Firmware version string |
+| `{maintopic}/hostname` | Device hostname |
+| `{maintopic}/IP` | Device IP address |
+| `{maintopic}/MAC` | Device MAC address |
+| `{maintopic}/interval` | Digitization interval in minutes |
+| `{maintopic}/connection` | Last-Will-and-Testament topic: `connected` or `disconnected` |
+
+### Control Topics (subscribe)
+
+| Topic | Description |
+|---|---|
+| `{maintopic}/ctrl/flow_start` | Publish any payload to trigger an immediate digitization round |

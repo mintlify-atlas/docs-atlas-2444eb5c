@@ -1,0 +1,156 @@
+---
+title: "Webhook"
+description: "Send meter readings to any HTTP endpoint via webhook. The device posts a JSON payload after each digitization round, with optional image upload on error or always."
+---
+
+The webhook integration sends an HTTP POST request to a configured URL after every digitization round. This enables integration with any system that can receive HTTP requests — home automation platforms, logging services, custom APIs, and more.
+
+Webhooks are disabled by default and must be enabled by uncommenting the `[Webhook]` section in `config.ini`.
+
+## Enabling Webhooks
+
+<Steps>
+  <Step title="Open config.ini">
+    Access `config.ini` via the web UI under **System → Edit Config**, or edit the file directly on the SD card.
+  </Step>
+  <Step title="Uncomment the [Webhook] section">
+    Remove the leading semicolons from the `[Webhook]` section and configure the endpoint:
+
+    ```ini
+    [Webhook]
+    Uri = http://192.168.1.10:8080/meter/webhook
+    ;ApiKey = my-secret-key
+    UploadImg = 0
+    ```
+  </Step>
+  <Step title="Configure the endpoint">
+    Set `Uri` to the full URL of the HTTP endpoint that should receive the meter data.
+  </Step>
+  <Step title="Save and reboot">
+    Save the file and reboot the device. The first webhook POST will be sent after the initial digitization round completes.
+  </Step>
+</Steps>
+
+## Configuration Parameters
+
+<ParamField path="Uri" type="string" required>
+  The full URL of the HTTP endpoint that receives the webhook POST request.
+
+  Example: `http://192.168.1.10:8080/watermeter/webhook`
+</ParamField>
+
+<ParamField path="ApiKey" type="string">
+  Optional API key sent with every request as the `APIKEY` HTTP header. Leave commented out if the endpoint does not require authentication.
+
+  <Note>
+    The API key is sent as the `APIKEY` request header (not `Authorization` or `X-API-Key`). Ensure your receiving endpoint checks for this header name.
+  </Note>
+</ParamField>
+
+<ParamField path="UploadImg" type="integer" default="0">
+  Controls whether a JPEG image is uploaded alongside the meter data.
+
+  | Value | Behavior |
+  |---|---|
+  | `0` | Never upload an image |
+  | `1` | Always upload the ROI image after every round |
+  | `2` | Upload the ROI image only when a reading error is present |
+
+  When an image is uploaded, it is sent as a separate HTTP PUT request to the same `Uri` with a `?timestamp={unix_timestamp}` query parameter appended and `Content-Type: image/jpeg`. The uploaded image is the processed ROI overlay image (equivalent to `/img_tmp/alg_roi.jpg`).
+</ParamField>
+
+## Request Format
+
+### Meter Data (HTTP POST)
+
+The device sends an HTTP POST to `Uri` with the following headers and body after each digitization round:
+
+**Request headers:**
+```
+Content-Type: application/json
+APIKEY: {ApiKey}
+User-Agent: ESP32 Meter reader
+```
+
+**Request body** — a JSON array with one object per configured number sequence:
+
+```json
+[
+  {
+    "timestamp": "2024-01-15 08:30:00",
+    "timestampLong": "1705305000",
+    "name": "main",
+    "rawValue": "12.344",
+    "value": "12.345",
+    "preValue": "12.300",
+    "rate": "0.0012",
+    "changeAbsolute": "0.045",
+    "error": ""
+  }
+]
+```
+
+<Expandable title="Payload fields">
+  <ResponseField name="timestamp" type="string">
+    Timestamp of the last pre-value update in human-readable format (`YYYY-MM-DD HH:MM:SS`).
+  </ResponseField>
+  <ResponseField name="timestampLong" type="string">
+    Unix timestamp of the last pre-value update as a string.
+  </ResponseField>
+  <ResponseField name="name" type="string">
+    Name of the number sequence as defined in the ROI configuration (e.g. `main`).
+  </ResponseField>
+  <ResponseField name="rawValue" type="string">
+    Raw meter reading before post-processing rules are applied.
+  </ResponseField>
+  <ResponseField name="value" type="string">
+    Processed meter reading after post-processing.
+  </ResponseField>
+  <ResponseField name="preValue" type="string">
+    The stored reference value used to calculate the rate and detect rollover.
+  </ResponseField>
+  <ResponseField name="rate" type="string">
+    Rate of change in units per minute.
+  </ResponseField>
+  <ResponseField name="changeAbsolute" type="string">
+    Absolute change in value since the last digitization round.
+  </ResponseField>
+  <ResponseField name="error" type="string">
+    Error message if the digitization round failed. Empty string when successful.
+  </ResponseField>
+</Expandable>
+
+### Image Upload (HTTP PUT, optional)
+
+When `UploadImg` is `1` or `2` (and an error is present for mode `2`), the device sends a separate HTTP PUT request:
+
+**Request URL:** `{Uri}?timestamp={unix_timestamp}`
+
+**Request headers:**
+```
+Content-Type: image/jpeg
+APIKEY: {ApiKey}
+User-Agent: ESP32 Meter reader
+```
+
+**Request body:** Raw JPEG image bytes of the processed ROI overlay image.
+
+## Example Receiver
+
+A minimal example using Node.js (Express) to receive and log webhook payloads:
+
+```javascript
+const express = require('express');
+const app = express();
+app.use(express.json());
+
+app.post('/meter/webhook', (req, res) => {
+  const readings = req.body; // array of sequence objects
+  readings.forEach(seq => {
+    console.log(`[${seq.timestamp}] ${seq.name}: ${seq.value} (error: "${seq.error}")`);
+  });
+  res.sendStatus(200);
+});
+
+app.listen(8080);
+```

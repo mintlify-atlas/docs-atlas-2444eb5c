@@ -1,0 +1,151 @@
+---
+title: "InfluxDB"
+description: "Write meter readings directly to an InfluxDB time-series database. Both InfluxDB v1 and InfluxDB v2 are supported via separate configuration sections."
+---
+
+The device can push meter readings to InfluxDB after every digitization round. InfluxDB v1 and v2 use different authentication models and are configured in separate sections of `config.ini`. Both sections are commented out by default.
+
+<Note>
+  The `main.` prefix in parameter names like `main.Measurement` and `main.Field` corresponds to the number sequence name defined in the ROI configuration. If your sequence is named differently (e.g. `gas`), use `gas.Measurement` and `gas.Field` instead.
+</Note>
+
+## Setup
+
+<Steps>
+  <Step title="Choose your InfluxDB version">
+    Use `[InfluxDB]` for InfluxDB v1 and `[InfluxDBv2]` for InfluxDB v2. Do not enable both at the same time.
+  </Step>
+  <Step title="Uncomment and configure the section">
+    Edit `config.ini` via the web UI under **System → Edit Config** or directly on the SD card.
+  </Step>
+  <Step title="Create the target database or bucket">
+    In InfluxDB, create the database (v1) or bucket (v2) that the device will write to before enabling the integration.
+  </Step>
+  <Step title="Save and reboot">
+    Save `config.ini` and reboot the device. Data will be written after the first completed digitization round.
+  </Step>
+</Steps>
+
+## Configuration
+
+<Tabs>
+  <Tab title="InfluxDB v1">
+    Uncomment the `[InfluxDB]` section and fill in the connection details:
+
+    ```ini
+    [InfluxDB]
+    Uri = http://192.168.1.10:8086
+    Database = meter_readings
+    user = influx_user
+    password = influx_password
+    main.Measurement = watermeter
+    main.Field = value
+    ```
+
+    ### Parameters
+
+    <ParamField path="Uri" type="string" required>
+      URI of the InfluxDB v1 HTTP interface, without a trailing slash.
+
+      Example: `http://192.168.1.10:8086`
+    </ParamField>
+
+    <ParamField path="Database" type="string" required>
+      Name of the InfluxDB v1 database into which meter readings are written.
+    </ParamField>
+
+    <ParamField path="user" type="string">
+      Username for InfluxDB v1 authentication. Leave commented out if authentication is not enabled on the database.
+    </ParamField>
+
+    <ParamField path="password" type="string">
+      Password for InfluxDB v1 authentication.
+    </ParamField>
+
+    <ParamField path="main.Measurement" type="string" required>
+      Name of the InfluxDB measurement (equivalent to a table) into which readings are written.
+
+      The `main.` prefix is the sequence name. For a sequence named `gas`, use `gas.Measurement`.
+    </ParamField>
+
+    <ParamField path="main.Field" type="string" required>
+      Name of the InfluxDB field key used to store the meter value within the measurement.
+
+      Example: `value`, or a descriptive path like `watermeter/value`.
+
+      The `main.` prefix is the sequence name. For a sequence named `gas`, use `gas.Field`.
+    </ParamField>
+  </Tab>
+
+  <Tab title="InfluxDB v2">
+    Uncomment the `[InfluxDBv2]` section and fill in the connection details:
+
+    ```ini
+    [InfluxDBv2]
+    Uri = http://192.168.1.10:8086
+    Bucket = meter_readings
+    Org = my-org
+    Token = my-api-token
+    main.Measurement = watermeter
+    main.Field = value
+    ```
+
+    ### Parameters
+
+    <ParamField path="Uri" type="string" required>
+      URI of the InfluxDB v2 HTTP interface, without a trailing slash.
+
+      Example: `http://192.168.1.10:8086`
+    </ParamField>
+
+    <ParamField path="Bucket" type="string" required>
+      Name of the InfluxDB v2 bucket into which meter readings are written.
+    </ParamField>
+
+    <ParamField path="Org" type="string" required>
+      InfluxDB v2 organization name associated with the bucket and token.
+    </ParamField>
+
+    <ParamField path="Token" type="string" required>
+      InfluxDB v2 API token with write access to the target bucket.
+    </ParamField>
+
+    <ParamField path="main.Measurement" type="string" required>
+      Name of the InfluxDB measurement into which readings are written.
+
+      The `main.` prefix is the sequence name. For a sequence named `gas`, use `gas.Measurement`.
+    </ParamField>
+
+    <ParamField path="main.Field" type="string" required>
+      Name of the InfluxDB field key used to store the meter value within the measurement.
+
+      The `main.` prefix is the sequence name. For a sequence named `gas`, use `gas.Field`.
+    </ParamField>
+  </Tab>
+</Tabs>
+
+## What Is Written
+
+After each successful digitization round, the device writes a data point to the configured measurement. The data point contains the following fields:
+
+| Field | Description |
+|---|---|
+| `{main.Field}` | The processed meter value (the `value` result after post-processing) |
+
+The measurement name and field key are both configurable per sequence using `main.Measurement` and `main.Field`.
+
+## Multiple Sequences
+
+If your meter has more than one number sequence (e.g. `main` and `secondary`), each sequence must have its own `Measurement` and `Field` parameters:
+
+```ini
+[InfluxDBv2]
+Uri = http://192.168.1.10:8086
+Bucket = meters
+Org = home
+Token = my-api-token
+main.Measurement = utility_meter
+main.Field = water_value
+secondary.Measurement = utility_meter
+secondary.Field = secondary_value
+```

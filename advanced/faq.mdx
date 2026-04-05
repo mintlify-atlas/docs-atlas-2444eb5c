@@ -1,0 +1,145 @@
+---
+title: "FAQ"
+description: "Frequently asked questions about AI-on-the-Edge-Device hardware, supported meters, accuracy, updates, and more."
+---
+
+<AccordionGroup>
+  <Accordion title="What hardware do I need?">
+    The minimum hardware required:
+
+    - **ESP32-CAM board** — AI-Thinker module or compatible (OV2640 camera is most common; OV5640 and OV3660 are also supported as of v16.0.0)
+    - **Micro SD card** — FAT32 formatted, 2–32 GB recommended
+    - **USB-to-TTL adapter** — required for the initial firmware flash (e.g., CH340, CP2102, or FT232)
+    - **5V / 1A power supply** — USB phone charger works well; the device draws up to ~300 mA during Wi-Fi transmission
+    - **Mounting solution** — printed or commercial housing to hold the camera in a fixed position over the meter
+
+    For good results, consistent lighting matters. The onboard flash LED is sufficient in many cases, but an external WS2812 LED strip via IO12 gives more control over illumination.
+  </Accordion>
+
+  <Accordion title="What meter types are supported?">
+    Any meter that has a visible numeric display or analog needle gauge can be read, including:
+
+    - **Water meters** — rolling digit displays (Rollenzählwerk)
+    - **Gas meters** — rolling digit or dial gauge
+    - **Electricity meters** — rolling digit, dial, or numeric LCD (with appropriate lighting)
+    - **Heat meters** — rolling digit or analog pointer
+    - **Thermometers** — analog pointer (added in v16.0.0)
+
+    The AI models operate on extracted image patches (ROIs), so the meter brand is irrelevant as long as the digits or needles are visible and adequately lit. Both digit recognition (`[Digits]`) and analog gauge reading (`[Analog]`) models are provided.
+  </Accordion>
+
+  <Accordion title="How accurate is the reading?">
+    Accuracy depends on image quality, lighting conditions, and the AI model's confidence. Under good conditions the reading is accurate to the **last displayed digit** — the same precision as reading the meter by eye.
+
+    Key factors affecting accuracy:
+
+    - **Image sharpness** — the camera must be focused and held rigidly in place
+    - **Lighting** — even, glare-free illumination produces the best results
+    - **ROI alignment** — each region of interest must tightly enclose the digit or gauge
+    - **CNNGoodThreshold** — controls the minimum confidence required to accept a classification; lower values accept more results but may increase errors
+
+    Uncertain readings are reported as `NaN` rather than a wrong value when confidence falls below `CNNGoodThreshold`.
+  </Accordion>
+
+  <Accordion title="Can it work without internet?">
+    Yes. All AI inference runs entirely on the ESP32 — no cloud connection is required or used. The device only needs access to your **local network** for:
+
+    - Publishing readings to a local MQTT broker (e.g., Mosquitto, Home Assistant)
+    - Writing to a local InfluxDB instance
+    - Calling a local Webhook endpoint
+    - Serving the web interface to your browser
+
+    An NTP time server is used to set the clock (default: `pool.ntp.org`), but this can be pointed at a local NTP server via the `TimeServer` parameter in `[System]`.
+  </Accordion>
+
+  <Accordion title="How often does it take readings?">
+    The interval is configured via `AutoTimer.Interval` in `[AutoTimer]` (in minutes, default `5`).
+
+    ```ini
+    [AutoTimer]
+    Interval = 5
+    ```
+
+    You can also trigger a reading cycle manually via the REST API:
+
+    ```bash
+    curl http://<device-ip>/flow_start
+    ```
+
+    Or use the **Flow Start** button added to the web interface in v16.0.0.
+  </Accordion>
+
+  <Accordion title="How do I update the firmware?">
+    After the initial USB flash, all subsequent updates can be done **over the air (OTA)**:
+
+    1. Download the latest `firmware.bin` from the [GitHub releases page](https://github.com/jomjol/AI-on-the-edge-device/releases).
+    2. Open the device web interface in a browser.
+    3. Navigate to **System → OTA Update**.
+    4. Upload the `firmware.bin` file.
+    5. The device validates the file before installing it (added in v16.0.0) and reboots automatically.
+
+    The web UI files (`html/` directory) are automatically removed and refreshed on update as of v16.0.0.
+
+    <Warning>
+      OTA cannot be used for the very first flash. A USB-to-TTL adapter is required to install the bootloader and initial firmware.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="What is the PreValue and why does it matter?">
+    The **PreValue** is the last known meter reading stored in `prevalue.ini` on the SD card. It serves two purposes:
+
+    1. **Plausibility validation** — new readings are compared against the PreValue. If the difference exceeds `ChangeRateThreshold` or `MaxRateValue`, the reading is rejected and the previous value is retained.
+    2. **Startup continuity** — `PreValueAgeStartup` (in minutes, default `720`) defines how old a stored PreValue can be before it is considered stale. If the stored value is older than this limit, it is discarded and the device accepts the first reading unconditionally.
+
+    ```ini
+    [PostProcessing]
+    PreValueUse = true
+    PreValueAgeStartup = 720
+    ```
+
+    Setting `PreValueUse = false` disables pre-value validation entirely, which is useful during initial setup when no reliable baseline exists.
+  </Accordion>
+
+  <Accordion title="Can I read multiple meters or sequences?">
+    Yes. Multiple independent measurement sequences can be defined by using different ROI group names. Define separate ROI entries using distinct prefixes (e.g., `main`, `secondary`, `cold`, `hot`) in the `[Digits]` and `[Analog]` sections:
+
+    ```ini
+    [Digits]
+    main.dig1 294 126 30 54 false
+    secondary.dig1 500 200 30 54 false
+
+    [PostProcessing]
+    main.DecimalShift = 0
+    secondary.DecimalShift = 2
+    ```
+
+    Each sequence gets its own post-processing parameters, MQTT topics, and reported value.
+  </Accordion>
+
+  <Accordion title="How do I add password protection?">
+    Basic authentication for the web interface and REST API was added in **v16.0.0**. To enable it, edit `wlan.ini` on the SD card and uncomment the authentication parameters:
+
+    ```ini
+    http_username = "myusername"
+    http_password = "mypassword"
+    ```
+
+    After saving the file and rebooting, all web interface pages and REST API endpoints require HTTP Basic Auth credentials.
+
+    <Warning>
+      The password is transmitted unencrypted (plain text) over your Wi-Fi network. Only use this feature on trusted networks.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Where can I get 3D printable housings?">
+    The community has published printable housings for several common meter types on Thingiverse:
+
+    | Meter type | Thingiverse link |
+    |---|---|
+    | Water meter | [thing:4573481](https://www.thingiverse.com/thing:4573481) |
+    | Power meter | [thing:5028229](https://www.thingiverse.com/thing:5028229) |
+    | Gas meter | [thing:5224101](https://www.thingiverse.com/thing:5224101) |
+
+    The housing must hold the camera rigid and at the correct focal distance for the OV2640 lens (typically 5–15 cm depending on the meter face size). Any flexing or vibration will cause blurry images and reduce recognition accuracy.
+  </Accordion>
+</AccordionGroup>

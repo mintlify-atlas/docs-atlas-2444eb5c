@@ -1,0 +1,145 @@
+---
+title: "GPIO configuration"
+description: "Configure GPIO pins on the ESP32-CAM for digital inputs, the built-in flash LED, and WS2812 smart LED strips."
+---
+
+The firmware supports configuring several GPIO pins on the ESP32-CAM for general-purpose input/output, controlling the built-in flash LED, and driving WS2812 addressable LED strips.
+
+GPIO is configured via the `[GPIO]` section in `config.ini` on the SD card. The section is commented out by default — remove the leading `;` from any line you want to activate.
+
+<Note>
+  Several GPIO pins are shared with the camera interface, SD card bus, and UART serial. Enabling a pin that is already in use by another subsystem can cause instability or prevent the device from booting. Read the per-pin restrictions carefully before enabling any GPIO.
+</Note>
+
+---
+
+## Available pins
+
+The following pins are exposed in the `[GPIO]` configuration section:
+
+| Pin | Default mode | Notes |
+|---|---|---|
+| `IO0` | `input` | Shared with bootloader strapping — must be HIGH on reset. Disabled when camera is active. |
+| `IO1` | `input` | Default UART TX (serial logging). Avoid if using USB monitor. |
+| `IO3` | `input` | Default UART RX (serial logging). Avoid if using USB monitor. |
+| `IO4` | `built-in-led` | Controls the onboard white flash LED. |
+| `IO12` | `input-pullup` | Usable without known restrictions. Also used for WS2812 LED data output. |
+| `IO13` | `input-pullup` | Usable without known restrictions. |
+
+---
+
+## Pin configuration format
+
+Each pin entry in `config.ini` follows this format:
+
+```ini
+IOx = <mode> <state> <interval> <enable_mqtt> <enable_http>
+```
+
+| Field | Description |
+|---|---|
+| `mode` | Pin operating mode (see table below) |
+| `state` | Initial state: `disabled`, `enabled`, or a numeric PWM duty value |
+| `interval` | Polling interval in seconds for interrupt-driven input |
+| `enable_mqtt` | `true` / `false` — publish/subscribe pin state via MQTT |
+| `enable_http` | `true` / `false` — expose pin state via HTTP REST API |
+
+### Pin modes
+
+| Mode string | Description |
+|---|---|
+| `input` | Digital input, no pull resistor |
+| `input pullup` | Digital input with internal pull-up resistor |
+| `input pulldown` | Digital input with internal pull-down resistor |
+| `output` | Digital output |
+| `built-in-led` | Controls the onboard flash LED (IO4 only) |
+| `external-flash-ws281x` | WS2812 data output (IO12 only) |
+
+---
+
+## GPIO parameters
+
+<ParamField path="IO0" type="string" default="input disabled 10 false false">
+  Configure GPIO pin 0. This pin is shared with the bootloader strapping logic and must be HIGH at reset. It is also incompatible with simultaneous camera use.
+</ParamField>
+
+<ParamField path="IO1" type="string" default="input disabled 10 false false">
+  Configure GPIO pin 1. This is the default UART TX pin used for serial logging. Repurposing it will disable serial output.
+</ParamField>
+
+<ParamField path="IO3" type="string" default="input disabled 10 false false">
+  Configure GPIO pin 3. This is the default UART RX pin used for serial logging. Repurposing it will disable serial input.
+</ParamField>
+
+<ParamField path="IO4" type="string" default="built-in-led disabled 10 false false">
+  Configure GPIO pin 4. By default this drives the onboard white flash LED. Supports `built-in-led`, `input`, `input pullup`, `input pulldown`, and `output` modes.
+</ParamField>
+
+<ParamField path="IO12" type="string" default="input-pullup disabled 10 false false">
+  Configure GPIO pin 12. Usable without known restrictions. Supports `external-flash-ws281x` mode for WS2812 LED strip output in addition to standard input/output modes.
+</ParamField>
+
+<ParamField path="IO13" type="string" default="input-pullup disabled 10 false false">
+  Configure GPIO pin 13. Usable without known restrictions. Supports standard input and output modes.
+</ParamField>
+
+<ParamField path="LEDType" type="string" default="WS2812">
+  Type of the WS2812-compatible LED strip connected to IO12. Must match the protocol of the attached LEDs (e.g., `WS2812`, `WS2812B`, `SK6812`).
+</ParamField>
+
+<ParamField path="LEDNumbers" type="integer" default="2">
+  Number of LEDs on the external LED strip attached to IO12.
+</ParamField>
+
+<ParamField path="LEDColor" type="string" default="150 150 150">
+  Color of the external LED strip as three space-separated integers for Red, Green, Blue. Each value ranges from `0` (off) to `255` (full brightness). Default produces a neutral white at medium brightness.
+</ParamField>
+
+<ParamField path="MainTopicMQTT" type="string" default="wasserzaehler/GPIO">
+  MQTT topic prefix under which GPIO pin states are published. Only configurable by editing `config.ini` directly — this parameter is not exposed in the web interface. The GPIO MQTT feature is experimental.
+</ParamField>
+
+---
+
+## Example configuration
+
+```ini
+[GPIO]
+MainTopicMQTT = watermeter/GPIO
+IO0  = input disabled 10 false false
+IO1  = input disabled 10 false false
+IO3  = input disabled 10 false false
+IO4  = built-in-led disabled 10 false false
+IO12 = input-pullup disabled 10 false false
+IO13 = input-pullup disabled 10 false false
+LEDType = WS2812
+LEDNumbers = 2
+LEDColor = 150 150 150
+```
+
+To enable IO13 as an active-low digital input that publishes to MQTT:
+
+```ini
+IO13 = input-pullup enabled 10 true false
+```
+
+To drive a 3-LED WS2812 strip on IO12 with a warm white color:
+
+```ini
+IO12 = external-flash-ws281x enabled 10 false false
+LEDType = WS2812
+LEDNumbers = 3
+LEDColor = 255 180 80
+```
+
+---
+
+## WS2812 smart LEDs
+
+IO12 supports driving a WS2812 addressable LED strip through the `external-flash-ws281x` mode. The RMT peripheral is used for generating the precise timing signal required by WS2812 protocol.
+
+<Tip>
+  A small WS2812 LED strip makes an excellent status indicator: set different colors to indicate the current recognition state, MQTT connection status, or error conditions. Because the strip is external and addressable, it is far more visible than the onboard flash LED.
+</Tip>
+
+The LED driver source lives in `code/components/jomjol_controlGPIO/` and supports both ESP-IDF RMT driver versions (v4 and v5).

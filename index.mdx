@@ -1,97 +1,61 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "AI on the Edge Device"
+description: "Digitize your analog utility meters with an ESP32-CAM and on-device AI — no cloud required."
 ---
 
-## Setting up
+AI on the Edge Device turns any standard water, gas, or electricity meter into a smart IoT sensor using an **ESP32-CAM** and **TensorFlow Lite**. The device photographs your meter at configurable intervals, extracts the reading using on-device AI, and delivers the value to your smart home platform via MQTT, InfluxDB, REST API, or webhooks — all for under €10 in hardware.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Hardware requirements" icon="microchip" href="/hardware">
+    Learn which ESP32-CAM boards are supported and what you need to get started.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Flash the firmware to your device using the browser-based web installer.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Initial setup" icon="sliders" href="/initial-setup">
+    Configure Wi-Fi, camera alignment, and AI model selection through the web interface.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="REST API" icon="code" href="/integrations/rest-api">
+    Read meter values programmatically using the built-in HTTP REST API.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## How it works
 
-Everything you need to create world-class documentation.
+The device runs a continuous measurement loop:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+<Steps>
+  <Step title="Capture image">
+    The ESP32-CAM takes a photo of your meter using configurable camera settings and LED illumination.
+  </Step>
+  <Step title="Align and extract">
+    The image is aligned using reference markers, then individual digit and analog gauge regions (ROIs) are extracted.
+  </Step>
+  <Step title="Run AI inference">
+    Each ROI is passed through a TensorFlow Lite CNN model running entirely on the ESP32 — no cloud, no internet required.
+  </Step>
+  <Step title="Publish the reading">
+    The digitized value is published via MQTT, written to InfluxDB, made available through the REST API, or sent to a webhook.
+  </Step>
+</Steps>
 
-## Need inspiration?
+## Integration options
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="MQTT" icon="tower-broadcast" href="/integrations/mqtt">
+    Publish meter readings to any MQTT broker with built-in Home Assistant autodiscovery.
+  </Card>
+  <Card title="InfluxDB" icon="database" href="/integrations/influxdb">
+    Write time-series meter data directly to InfluxDB v1 or v2.
+  </Card>
+  <Card title="Home Assistant" icon="house" href="/integrations/home-assistant">
+    Full Home Assistant integration via MQTT autodiscovery and MQTT sensors.
+  </Card>
+  <Card title="Webhook" icon="circle-nodes" href="/integrations/webhook">
+    Push readings to any HTTP endpoint with optional image upload.
+  </Card>
+</CardGroup>
+
+<Note>
+  New here? Start with the [hardware guide](/hardware) to check compatibility, then follow the [installation guide](/installation) to flash your device.
+</Note>

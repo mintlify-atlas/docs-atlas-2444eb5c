@@ -1,0 +1,128 @@
+---
+title: "Troubleshooting"
+description: "Solutions to common problems with AI-on-the-Edge-Device, plus how to configure logging and access device logs."
+---
+
+## Common issues
+
+<AccordionGroup>
+  <Accordion title="Device won't connect to Wi-Fi">
+    1. Check that `wlan.ini` on the SD card contains the correct SSID and password. The file is case-sensitive.
+    2. Verify the SSID does not contain special characters that may need escaping.
+    3. Check signal strength. The `RSSIThreshold` parameter in `[System]` (default `0`, disabled) can be set to a negative value (e.g., `-75`) to enable automatic AP switching to a stronger access point if the current one falls below that threshold.
+    4. Move the device physically closer to the router and reboot. The ESP32 antenna is small and the metal housing of some meters can attenuate the signal significantly.
+    5. Ensure your router is broadcasting on 2.4 GHz — the ESP32 does not support 5 GHz networks.
+  </Accordion>
+
+  <Accordion title="Meter reading is wrong or shows NaN">
+    - **Alignment is off**: Open the web interface, go to the alignment editor, and verify that the two reference markers are correctly placed on fixed features of the meter image.
+    - **ROI out of position**: Confirm each ROI (digit or analog) covers only the target digit or gauge needle. Small misalignments cause systematic errors.
+    - **Model confidence too high**: Lower `CNNGoodThreshold` in `[Digits]` or `[Analog]`. The default is `0.5`. A lower value accepts more uncertain predictions.
+    - **Poor lighting**: Adjust `LEDIntensity` in `[TakeImage]` (default `50`). Increase it if the image is underexposed; decrease it if glare is causing reflections on the meter glass.
+    - **Leading blank digits show NaN**: Enable `IgnoreLeadingNaN = true` in `[PostProcessing]` to treat leading unresolved digits as zeros instead of propagating a NaN result.
+  </Accordion>
+
+  <Accordion title="Reading jumps unexpectedly between cycles">
+    Sudden large jumps usually indicate a misread caused by a digit mid-transition or a low-confidence classification.
+
+    - Set `ChangeRateThreshold` in `[PostProcessing]` to the maximum plausible change per digitization round (e.g., `2` for 2 units). Readings that exceed this are rejected and the previous value is kept. This parameter can be set to `0` to disable the check (as of v16.1.0).
+    - Set `MaxRateValue` to an absolute maximum change limit (e.g., `0.05`). Exceeding this marks the value as an error.
+    - Enable `CheckDigitIncreaseConsistency = true` to verify that individual digits only increase in a consistent manner across consecutive readings.
+    - If backward readings are physically possible (e.g., bidirectional flow), set `AllowNegativeRates = true`.
+  </Accordion>
+
+  <Accordion title="MQTT not publishing">
+    1. The `[MQTT]` section is commented out by default in `config.ini`. Remove the leading `;` from the section header and all desired parameters.
+    2. Verify the broker URI format: `mqtt://hostname:1883` or `mqtts://hostname:8883` for TLS.
+    3. Check username and password if the broker requires authentication.
+    4. For TLS connections, only TLS 1.2 is supported. Place CA and client certificates in `/config/certs/` on the SD card and reference them in `config.ini`.
+    5. Confirm the device has an IP address and can reach the broker (check your router's DHCP table).
+  </Accordion>
+
+  <Accordion title="Web interface not loading">
+    1. Find the device's IP address in your router's DHCP client list.
+    2. Try the mDNS hostname: `http://<hostname>.local` (mDNS was added in v16.0.0). The default hostname is `watermeter` unless changed via the `Hostname` parameter in `[System]`.
+    3. If neither works, power-cycle the device by disconnecting and reconnecting the power supply.
+    4. If the device boots into setup mode, it creates its own Wi-Fi access point (SSID: `watermeter`). Connect to it to complete the initial configuration.
+  </Accordion>
+
+  <Accordion title="SD card not found or filesystem errors">
+    - Ensure the SD card is formatted as **FAT32**. exFAT and NTFS are not supported.
+    - Try reformatting the card with a dedicated tool (e.g., the SD Association's [SD Memory Card Formatter](https://www.sdcard.org/downloads/formatter/)).
+    - Some SD cards are not compatible with the ESP32-CAM's SD controller. Consult the project's SD card compatibility list (updated in v16.1.0).
+    - Ensure the card is fully inserted and the spring-loaded slot has clicked into place.
+    - Cards larger than 32 GB may require additional formatting steps to ensure FAT32 is used.
+  </Accordion>
+
+  <Accordion title="Camera not detected on boot">
+    The error `Camera not detected` can be caused by a timing issue during initialization. This was addressed in v16.0.0 by adding a delay in `InitCam`. If you still see it:
+
+    - Power-cycle the device (do not just press the reset button).
+    - Check that the camera ribbon cable is properly seated in the connector.
+    - If using the OV5640 or OV3660 sensors, ensure you are running v16.0.0 or later, which added explicit support for those sensors.
+  </Accordion>
+
+  <Accordion title="Device boot loops">
+    A boot loop after flashing a new firmware version typically means:
+
+    - The firmware binary is corrupted. Re-flash from a known-good build artifact in `code/.pio/build/esp32cam/`.
+    - The SD card `config.ini` contains a parameter from an older version that causes a crash. As of v16.0.0 the firmware validates uploaded OTA files before installing them, but a bad SD card config can still cause issues after a successful flash.
+    - A corrupted TFLite model file. The firmware handles this gracefully as of v16.0.0 (`Handle crash on corrupted model`), but verify model file integrity.
+    - Try erasing flash completely with `pio run --target erase` and re-uploading.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Logging
+
+### [Debug] configuration
+
+The `[Debug]` section in `config.ini` controls how much information is written to the SD card log files.
+
+<ParamField path="LogLevel" type="integer" default="1">
+  Controls the verbosity of log output written to the SD card.
+
+  | Value | Level | Description |
+  |---|---|---|
+  | `1` | ERROR | Only errors (default) |
+  | `2` | WARNING | Errors and warnings |
+  | `3` | INFO | Errors, warnings, and informational messages |
+  | `4` | DEBUG | All messages including verbose debug output |
+</ParamField>
+
+<Warning>
+  Running at `INFO` (3) or `DEBUG` (4) for extended periods can accelerate SD card wear due to excessive write operations. The SD card has a finite number of write cycles and the firmware does not implement wear leveling. Increase the log level only for active troubleshooting, then revert to `ERROR` (1) or `WARNING` (2).
+</Warning>
+
+<ParamField path="LogfilesRetention" type="integer" default="3">
+  Number of days to retain log files on the SD card. Set to `0` to keep log files indefinitely (not recommended for long-term use).
+</ParamField>
+
+Example `[Debug]` section:
+
+```ini
+[Debug]
+LogLevel = 2
+LogfilesRetention = 7
+```
+
+---
+
+### Accessing logs via the web interface
+
+The device serves a log viewer at `/log`. Open it in a browser:
+
+```
+http://<device-ip>/log
+```
+
+The log viewer provides three options:
+
+- **Reload** — refresh the current log view
+- **Show Full Log** — open the raw active log file at `/logfileact`
+- **Show Older Log Files** — browse archived log files via the file server at `/fileserver/log/message/`
+
+<Note>
+  When reporting a bug or asking for support, download the full log file from `/logfileact` and attach it to your issue or forum post. The log contains firmware version, boot reason, error messages, and timing information that significantly speeds up diagnosis.
+</Note>

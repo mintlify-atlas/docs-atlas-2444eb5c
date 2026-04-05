@@ -1,0 +1,146 @@
+---
+title: "Installation"
+description: "How to flash the AI on the Edge Device firmware to your ESP32-CAM using the web installer, Espressif Flash Tool, or ESPtool command line."
+keywords: ["flash", "ESP32-CAM", "firmware", "ESPtool", "web installer", "OTA", "installation"]
+---
+
+The firmware must be flashed to the ESP32-CAM over USB for the first installation. After that, all future updates can be done over Wi-Fi using the built-in OTA interface.
+
+<Warning>
+The initial flash requires a physical USB connection via a USB-to-serial adapter (FTDI, CH340, or similar). The ESP32-CAM does not have a built-in USB port. To enter flash mode, connect GPIO0 to GND before applying power.
+</Warning>
+
+## Flashing the firmware
+
+<Tabs>
+  <Tab title="Web installer (recommended)">
+    The web installer runs entirely in your browser and handles everything — selecting the firmware version, flashing, and viewing the serial log.
+
+    <Steps>
+      <Step title="Open the web installer">
+        Navigate to [jomjol.github.io/AI-on-the-edge-device/index.html](https://jomjol.github.io/AI-on-the-edge-device/index.html) in Chrome or Edge. Firefox is not supported for WebSerial.
+      </Step>
+      <Step title="Connect the ESP32-CAM">
+        Connect your USB-to-serial adapter to the ESP32-CAM and plug it into your computer. Make sure GPIO0 is connected to GND to enter flash mode, then power on the board.
+      </Step>
+      <Step title="Select the serial port">
+        Click **Connect** in the web installer and select the COM port or `/dev/tty*` device corresponding to your adapter.
+      </Step>
+      <Step title="Choose the firmware version">
+        Select the firmware release you want to install. The latest stable release is selected by default.
+      </Step>
+      <Step title="Flash the firmware">
+        Click **Install**. The installer erases the flash and writes the firmware. This takes about 60–90 seconds.
+      </Step>
+      <Step title="Disconnect GPIO0 and reboot">
+        Once flashing is complete, disconnect GPIO0 from GND, insert the SD card, and power-cycle the board. The device will boot into access point mode.
+      </Step>
+    </Steps>
+
+    <Tip>
+    The web installer also includes a serial console so you can watch the boot log directly in the browser without a separate terminal application.
+    </Tip>
+  </Tab>
+
+  <Tab title="Espressif Flash Tool">
+    Download the Espressif Flash Download Tool from the [Espressif website](https://www.espressif.com/en/support/download/other-tools). This is a Windows GUI application.
+
+    <Steps>
+      <Step title="Download the firmware">
+        Download the latest release from the [GitHub releases page](https://github.com/jomjol/AI-on-the-edge-device/releases). You need the individual binary files: `bootloader.bin`, `partitions.bin`, and `firmware.bin`.
+      </Step>
+      <Step title="Configure the flash tool">
+        Open the Flash Download Tool, select **ESP32** as the chip type, and add the binary files with the correct flash addresses:
+
+        | File | Address |
+        |---|---|
+        | `bootloader.bin` | `0x1000` |
+        | `partitions.bin` | `0x8000` |
+        | `firmware.bin` | `0x10000` |
+      </Step>
+      <Step title="Set flash parameters">
+        Set SPI speed to **80 MHz**, SPI mode to **DIO**, and flash size to **4 MB**.
+      </Step>
+      <Step title="Flash">
+        Select the correct COM port, click **Start**, and wait for the process to complete.
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="ESPtool (command line)">
+    ESPtool is a Python-based command-line tool that works on Windows, macOS, and Linux.
+
+    Install it with pip:
+
+    ```bash
+    pip install esptool
+    ```
+
+    Download the firmware binaries from the [GitHub releases page](https://github.com/jomjol/AI-on-the-edge-device/releases), then flash with a single command:
+
+    ```bash
+    esptool.py --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
+      --before default_reset --after hard_reset write_flash \
+      -z --flash_mode dio --flash_freq 80m --flash_size 4MB \
+      0x1000  bootloader.bin \
+      0x8000  partitions.bin \
+      0x10000 firmware.bin
+    ```
+
+    Replace `/dev/ttyUSB0` with the correct port for your system (e.g., `COM3` on Windows, `/dev/tty.usbserial-*` on macOS).
+
+    <Tip>
+    To erase the full flash before writing (recommended for a clean install), add `erase_flash` as a separate command before writing:
+
+    ```bash
+    esptool.py --chip esp32 --port /dev/ttyUSB0 erase_flash
+    ```
+    </Tip>
+  </Tab>
+</Tabs>
+
+## SD card setup
+
+After flashing, the device needs an SD card with the initial configuration files. There are two ways to set this up.
+
+### Automatic setup via access point
+
+If the SD card is empty (or missing `wlan.ini` and `config/config.ini`), the device starts a Wi-Fi access point named **AI-on-the-Edge** with no password. Connecting to this network opens a captive portal at `http://192.168.4.1` where you can:
+
+1. Upload the `remote-setup.zip` file from the GitHub releases page — this populates the SD card with all required files
+2. Enter your Wi-Fi credentials
+3. Trigger a reboot to connect to your network
+
+The extraction process can take up to 3 minutes. After two reboots, the device appears on your network.
+
+### Manual SD card setup
+
+Alternatively, you can set up the SD card directly:
+
+1. Format the card as FAT32
+2. Download and extract the `remote-setup.zip` from the releases page
+3. Copy the extracted contents to the root of the SD card
+4. Edit `wlan.ini` to add your Wi-Fi SSID and password:
+
+```ini
+ssid = "YourNetworkSSID"
+password = "YourNetworkPassword"
+```
+
+5. Insert the card and power on the device
+
+## OTA updates
+
+After the initial setup, you can update the firmware and SD card content without a USB connection.
+
+To update via the web interface:
+
+1. Download the new release from the [GitHub releases page](https://github.com/jomjol/AI-on-the-edge-device/releases)
+2. Open the web interface at your device's IP address or hostname (default: `http://watermeter`)
+3. Navigate to **System** → **OTA Update**
+4. Upload the firmware binary or the `update.zip` file
+5. The device reboots automatically after a successful update
+
+<Note>
+The OTA process validates the uploaded file before installing it to prevent corrupted updates from bricking the device.
+</Note>

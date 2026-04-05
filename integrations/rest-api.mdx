@@ -1,0 +1,315 @@
+---
+title: "REST API"
+description: "The device exposes a full HTTP REST API on port 80 for reading meter values, controlling the digitization flow, querying system info, and streaming the camera."
+---
+
+The device runs an HTTP server on port 80. All REST API endpoints are available at `http://{device-hostname-or-ip}/{endpoint}` with no port in the URL. Responses are plain text unless otherwise noted.
+
+## Authentication
+
+If password protection is enabled (available since firmware v16.0.0), all endpoints require HTTP Basic Authentication. Enable it by setting `http_username` and `http_password` in `wlan.ini` on the SD card:
+
+```ini wlan.ini
+http_username = "myusername"
+http_password = "mypassword"
+```
+
+Then pass credentials with each request:
+
+```bash
+curl -u myusername:mypassword http://watermeter/value
+```
+
+## Endpoints
+
+### Meter Values
+
+<ParamField path="GET /value" type="endpoint">
+  Returns the current meter reading as plain text.
+
+  **Response:** Plain text decimal string, e.g. `12.345`
+
+  ```bash
+  curl http://watermeter/value
+  # 12.345
+  ```
+
+  **Optional query parameters:**
+
+  | Parameter | Description |
+  |---|---|
+  | `all=true` | Return all sequences, one per line in `name=value` format |
+  | `type=raw` | Return raw (pre-post-processing) value instead of processed value |
+  | `type=error` | Return the current error message |
+  | `type=prevalue` | Return the stored pre-value |
+  | `rawvalue` | Return the raw value (same as `type=raw`) |
+  | `noerror` | Suppress the error indication in the output |
+</ParamField>
+
+<ParamField path="GET /json" type="endpoint">
+  Returns all sequence values as a JSON object.
+
+  **Response:** `application/json`
+
+  ```bash
+  curl http://watermeter/json
+  ```
+
+  ```json
+  {
+    "main":
+      {
+        "value": "12.345",
+        "raw": "12.344",
+        "pre": "12.300",
+        "error": "no error",
+        "rate": "0.0012",
+        "timestamp": "2024-01-15 08:30:00"
+      }
+  }
+  ```
+
+  <Expandable title="Response fields">
+    <ResponseField name="{sequence_name}" type="object">
+      One key per configured number sequence (e.g. `main`).
+
+      <Expandable title="Sequence fields">
+        <ResponseField name="value" type="string">
+          Processed meter reading after post-processing rules are applied.
+        </ResponseField>
+        <ResponseField name="raw" type="string">
+          Raw meter reading before post-processing.
+        </ResponseField>
+        <ResponseField name="pre" type="string">
+          The previous stored value (pre-value) used as a reference for rate calculation.
+        </ResponseField>
+        <ResponseField name="error" type="string">
+          Error message if the last digitization round failed. Contains `"no error"` when successful.
+        </ResponseField>
+        <ResponseField name="rate" type="string">
+          Rate of change in units per minute.
+        </ResponseField>
+        <ResponseField name="timestamp" type="string">
+          Timestamp of the last successful reading in `YYYY-MM-DD HH:MM:SS` format.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="GET /statusflow" type="endpoint">
+  Returns the current flow status as plain text, including the time since the last state change.
+
+  **Response:** Plain text, e.g. `Flow finished (02:15 min ago)`
+
+  Common states: `Initialization`, `Take Image`, `Alignment`, `Digit Recognition`, `Analog Recognition`, `Post-Processing`, `Flow finished`, `Error`
+
+  ```bash
+  curl http://watermeter/statusflow
+  # Flow finished (02:15 min ago)
+  ```
+</ParamField>
+
+<ParamField path="GET /flow_start" type="endpoint">
+  Triggers an immediate digitization round, bypassing the configured timer interval.
+
+  **Response:** Plain text confirmation message.
+
+  ```bash
+  curl http://watermeter/flow_start
+  ```
+</ParamField>
+
+### Device Control
+
+<ParamField path="GET /setPreValue" type="endpoint">
+  Gets or sets the pre-value (starting reference value) for a number sequence.
+
+  **Query parameters:**
+
+  <ParamField query="numbers" type="string" required>
+    The name of the number sequence, e.g. `main`.
+  </ParamField>
+
+  <ParamField query="value" type="number">
+    The new pre-value to set. If omitted, the current pre-value is returned.
+    - If `value >= 0.0`: sets the pre-value to the specified number.
+    - If `value < 0.0`: sets the pre-value to the current raw value (only if the raw value is a valid number).
+  </ParamField>
+
+  ```bash
+  # Get current pre-value
+  curl "http://watermeter/setPreValue?numbers=main"
+
+  # Set pre-value to 12345.678
+  curl "http://watermeter/setPreValue?numbers=main&value=12345.678"
+  ```
+</ParamField>
+
+<ParamField path="GET /doinit" type="endpoint">
+  Reinitializes the flow controller by reloading the configuration from `config.ini`. Use this after making manual changes to the config file without rebooting.
+
+  ```bash
+  curl http://watermeter/doinit
+  ```
+</ParamField>
+
+### System Information
+
+<ParamField path="GET /sysinfo" type="endpoint">
+  Returns system information as a JSON array.
+
+  **Response:** `application/json`
+
+  ```bash
+  curl http://watermeter/sysinfo
+  ```
+
+  ```json
+  [{
+    "firmware": "v15.2.1",
+    "buildtime": "2024-01-10 12:00:00",
+    "gitbranch": "main",
+    "gittag": "v15.2.1",
+    "gitrevision": "abc1234",
+    "html": "v15.2.1",
+    "cputemp": "52",
+    "hostname": "watermeter",
+    "IPv4": "192.168.1.42",
+    "freeHeapMem": "142312"
+  }]
+  ```
+
+  <Expandable title="Response fields">
+    <ResponseField name="firmware" type="string">Firmware version string.</ResponseField>
+    <ResponseField name="buildtime" type="string">Build timestamp of the firmware.</ResponseField>
+    <ResponseField name="gitbranch" type="string">Git branch of the firmware build.</ResponseField>
+    <ResponseField name="gittag" type="string">Git tag of the firmware build.</ResponseField>
+    <ResponseField name="gitrevision" type="string">Short git commit hash.</ResponseField>
+    <ResponseField name="html" type="string">Web UI HTML version.</ResponseField>
+    <ResponseField name="cputemp" type="string">Current CPU temperature in °C.</ResponseField>
+    <ResponseField name="hostname" type="string">Device hostname.</ResponseField>
+    <ResponseField name="IPv4" type="string">Device IP address.</ResponseField>
+    <ResponseField name="freeHeapMem" type="string">Free heap memory in bytes.</ResponseField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="GET /cpu_temperature" type="endpoint">
+  Returns the current CPU temperature as a plain text integer in °C.
+
+  ```bash
+  curl http://watermeter/cpu_temperature
+  # 52
+  ```
+</ParamField>
+
+<ParamField path="GET /rssi" type="endpoint">
+  Returns the current Wi-Fi signal strength as a plain text integer in dBm.
+
+  ```bash
+  curl http://watermeter/rssi
+  # -62
+  ```
+</ParamField>
+
+<ParamField path="GET /uptime" type="endpoint">
+  Returns the device uptime as a formatted string.
+
+  ```bash
+  curl http://watermeter/uptime
+  # 2d 03:15:42
+  ```
+</ParamField>
+
+<ParamField path="GET /date" type="endpoint">
+  Returns the current date and time as a plain text string in `YYYY-MM-DD HH:MM:SS` format (using the device's configured timezone).
+
+  ```bash
+  curl http://watermeter/date
+  # 2024-01-15 08:30:00
+  ```
+</ParamField>
+
+<ParamField path="GET /heap" type="endpoint">
+  Returns the current free heap memory in bytes as plain text.
+
+  ```bash
+  curl http://watermeter/heap
+  # 142312
+  ```
+</ParamField>
+
+### Media
+
+<ParamField path="GET /stream" type="endpoint">
+  Returns a live MJPEG stream from the camera. Open in a browser or use with any MJPEG-compatible client.
+
+  ```bash
+  # View in browser
+  http://watermeter/stream
+  ```
+</ParamField>
+
+<ParamField path="GET /img_tmp/alg_roi.jpg" type="endpoint">
+  Returns the last processed image as a JPEG with ROI overlay boxes drawn on it. Useful for verifying that the digit and analog regions are correctly configured.
+
+  ```bash
+  curl http://watermeter/img_tmp/alg_roi.jpg -o last_image.jpg
+  ```
+</ParamField>
+
+### Observability
+
+<ParamField path="GET /metrics" type="endpoint">
+  Returns metrics in OpenMetrics/Prometheus text format. All metric names are prefixed with `ai_on_the_edge_device_`.
+
+  **Response:** `text/plain` (OpenMetrics text format)
+
+  ```bash
+  curl http://watermeter/metrics
+  ```
+
+  ```
+  # HELP ai_on_the_edge_device_value current meter value
+  # TYPE ai_on_the_edge_device_value gauge
+  ai_on_the_edge_device_value{sequence="main"} 12.345
+  # HELP ai_on_the_edge_device_cpu_temperature_celsius current cpu temperature in celsius
+  # TYPE ai_on_the_edge_device_cpu_temperature_celsius gauge
+  ai_on_the_edge_device_cpu_temperature_celsius 52
+  # HELP ai_on_the_edge_device_rssi_dbm current WiFi signal strength in dBm
+  # TYPE ai_on_the_edge_device_rssi_dbm gauge
+  ai_on_the_edge_device_rssi_dbm -62
+  # HELP ai_on_the_edge_device_memory_heap_free_bytes available heap memory
+  # TYPE ai_on_the_edge_device_memory_heap_free_bytes gauge
+  ai_on_the_edge_device_memory_heap_free_bytes 142312
+  # HELP ai_on_the_edge_device_uptime_seconds device uptime in seconds
+  # TYPE ai_on_the_edge_device_uptime_seconds gauge
+  ai_on_the_edge_device_uptime_seconds 97200
+  # HELP ai_on_the_edge_device_rounds_total data aquisition rounds since device startup
+  # TYPE ai_on_the_edge_device_rounds_total counter
+  ai_on_the_edge_device_rounds_total 324
+  # EOF
+  ```
+
+  To scrape from Prometheus, add a job to `prometheus.yml`:
+
+  ```yaml
+  scrape_configs:
+    - job_name: watermeter
+      static_configs:
+        - targets: ['watermeter.fritz.box']
+  ```
+</ParamField>
+
+## Legacy Endpoints
+
+Several endpoints have been renamed. The old paths remain functional for backwards compatibility:
+
+| Legacy path | Current path |
+|---|---|
+| `/value.html` | `/value` |
+| `/wasserzaehler.html` | `/value` |
+| `/setPreValue.html` | `/setPreValue` |
+| `/statusflow.html` | `/statusflow` |
+| `/cputemp.html` | `/cpu_temperature` |
+| `/rssi.html` | `/rssi` |

@@ -1,0 +1,203 @@
+---
+title: "Post-processing"
+description: "Validate, filter, and transform raw AI readings into reliable meter values. Configure rate limiting, decimal shifting, previous-value consistency checks, data logging, and the digitization timer."
+---
+
+After the AI models produce raw digit and analog values, the post-processing pipeline applies a series of checks and transformations before the final value is published to MQTT, InfluxDB, or any other output. All settings live in the `[PostProcessing]`, `[AutoTimer]`, and `[DataLogging]` sections of `config.ini`.
+
+## Number-prefixed parameters
+
+Many `[PostProcessing]` parameters are prefixed with `<NUMBER>.` where `<NUMBER>` is the name of a reading sequence (e.g., `main`). This allows you to configure different rules for each independent meter reading when multiple sequences are defined. In the default single-meter setup, all prefixed parameters use `main.`.
+
+```ini
+[PostProcessing]
+main.DecimalShift = 0
+main.AnalogDigitTransitionStart = 9.2
+main.ChangeRateThreshold = 2
+PreValueUse = true
+PreValueAgeStartup = 720
+main.AllowNegativeRates = false
+main.MaxRateValue = 0.05
+;main.MaxRateType = AbsoluteChange
+main.ExtendedResolution = false
+main.IgnoreLeadingNaN = false
+ErrorMessage = true
+main.CheckDigitIncreaseConsistency = false
+```
+
+## Value transformation
+
+<ParamField path="NUMBER.DecimalShift" type="number" default="0">
+  Shifts the decimal point in the final reading. A positive value multiplies the reading by a power of 10; a negative value divides it.
+
+  For example, to convert a reading in m³ to liters (1 m³ = 1000 L), set `main.DecimalShift = 3`. To convert from liters to m³, set `main.DecimalShift = -3`.
+
+  In `config.ini`, prefix with the sequence name: `main.DecimalShift = 3`.
+</ParamField>
+
+<ParamField path="NUMBER.ExtendedResolution" type="boolean" default="false">
+  When `true`, the decimal position of the last analog pointer is appended as an additional decimal place, providing one extra digit of resolution. For example, a reading that would normally be `123.456` becomes `123.4567` when the last analog pointer reads `7`.
+
+  Only supported on `dig-class*` and `dig-cont` models.
+
+  In `config.ini`, prefix with the sequence name: `main.ExtendedResolution = true`.
+</ParamField>
+
+## Analog-to-digit transition
+
+<ParamField path="NUMBER.AnalogDigitTransitionStart" type="number" default="9.2">
+  Threshold used to correct readings at the boundary between two digit positions on combined analog+digit meters. When an analog pointer reaches this value, the firmware assumes the adjacent digit has already incremented.
+
+  Range: `6.0` to `9.9`. Tune this if you see incorrect readings when a digit is mid-turn. Only applies to meters with both digit and analog ROIs.
+
+  In `config.ini`, prefix with the sequence name: `main.AnalogDigitTransitionStart = 9.2`.
+</ParamField>
+
+## Previous value and consistency
+
+<ParamField path="PreValueUse" type="boolean" default="true">
+  When `true`, the value from the previous digitization round is stored and used as a reference for consistency checks. This value persists through reboots, so the device remembers the last valid reading even after a power cycle.
+
+  Disable only if you do not want any previous-value-based validation.
+</ParamField>
+
+<ParamField path="PreValueAgeStartup" type="number" default="720">
+  Maximum age in minutes of the stored previous value to accept after a reboot. If the stored value is older than this threshold, it is discarded and the first reading after startup is accepted without a consistency check.
+
+  Default: `720` minutes (12 hours). Increase if the device may be unpowered for longer periods and you still want to resume consistency checking on restart.
+</ParamField>
+
+<ParamField path="NUMBER.ChangeRateThreshold" type="number" default="2">
+  Tolerance band applied to the last digit of the reading. If the new reading falls within `PreValue ± Threshold × (resolution of last digit)`, the value is not updated and the previous value is kept. This prevents jitter from meter needle oscillation at rest.
+
+  Range: `0` to `9`. Set to `0` to disable. The threshold applies to the least significant ROI digit only.
+
+  Example with `ChangeRateThreshold = 2` and a 4-decimal water meter:
+  - Previous value: `123.4567`
+  - Threshold: `±0.000002`
+  - Any reading between `123.4565` and `123.4569` keeps the previous value.
+
+  In `config.ini`, prefix with the sequence name: `main.ChangeRateThreshold = 2`.
+</ParamField>
+
+<ParamField path="NUMBER.CheckDigitIncreaseConsistency" type="boolean" default="false">
+  Additional consistency check that verifies digit transitions are internally consistent. Particularly improves detection of errors at the zero-crossing boundary between adjacent digits.
+
+  In `config.ini`, prefix with the sequence name: `main.CheckDigitIncreaseConsistency = true`.
+</ParamField>
+
+## Rate limiting
+
+<ParamField path="NUMBER.MaxRateValue" type="number" default="0.05">
+  Maximum allowed change between two consecutive readings. If the difference exceeds this value, the new reading is rejected and the previous value is kept.
+
+  The interpretation of `MaxRateValue` depends on `MaxRateType`:
+  - `AbsoluteChange` — maximum absolute difference between readings (unit: same as the meter reading).
+  - `RateChange` — maximum difference per minute, normalized to the digitization interval.
+
+  Setting this to `0` disables rate limiting.
+
+  In `config.ini`, prefix with the sequence name: `main.MaxRateValue = 0.05`.
+</ParamField>
+
+<ParamField path="NUMBER.MaxRateType" type="string" default="AbsoluteChange">
+  Defines how `MaxRateValue` is interpreted. Options:
+  - `AbsoluteChange` — the raw difference between two readings must not exceed `MaxRateValue`.
+  - `RateChange` — the difference divided by the interval in minutes must not exceed `MaxRateValue`.
+
+  In `config.ini`, prefix with the sequence name: `main.MaxRateType = AbsoluteChange`.
+</ParamField>
+
+<Warning>
+  Setting `MaxRateValue` too low can reject legitimate fast-changing readings. If your meter runs at peak load (e.g., filling a bathtub), make sure the maximum plausible change per cycle fits within `MaxRateValue`. A falsely rejected high reading does not cause permanent data loss — the rate limiter releases as soon as the reading converges back — but it will create a gap in your time-series data during the rejection period.
+</Warning>
+
+<ParamField path="NUMBER.AllowNegativeRates" type="boolean" default="false">
+  When `false`, readings that are lower than the previous value are rejected (meters normally count only forward). Set to `true` only if your meter can legitimately decrease, for example on a bidirectional energy meter.
+
+  In `config.ini`, prefix with the sequence name: `main.AllowNegativeRates = false`.
+</ParamField>
+
+## NaN handling
+
+<ParamField path="NUMBER.IgnoreLeadingNaN" type="boolean" default="false">
+  When `true`, leading `N` values at the start of a digit sequence are stripped before further processing. `N` is output by `class100` and `class11` models when a digit roller is mid-transition and the value is ambiguous.
+
+  Enable this for meters where the leftmost digit roller is frequently between positions (common on mechanical counters). Only relevant for classification models.
+
+  In `config.ini`, prefix with the sequence name: `main.IgnoreLeadingNaN = true`.
+</ParamField>
+
+## Error reporting
+
+<ParamField path="ErrorMessage" type="boolean" default="true">
+  When `true`, an error string is included in the output value when the reading is invalid or rejected. When `false`, the last valid numeric value is returned instead of an error string, even when a problem occurs.
+
+  Setting this to `false` can be useful for integrations that do not handle non-numeric values gracefully (e.g., some MQTT consumers). The last valid reading is returned in place of the error.
+</ParamField>
+
+## AutoTimer section
+
+The `[AutoTimer]` section controls how frequently the firmware runs a complete digitization cycle.
+
+```ini
+[AutoTimer]
+Interval = 5
+```
+
+<ParamField path="Interval" type="number" default="5">
+  Time in minutes between digitization rounds. The first round runs immediately on startup; subsequent rounds run after the specified interval.
+
+  If a round takes longer than the interval, the next round is postponed until the current one finishes — rounds never overlap.
+
+  A round can also be triggered manually via MQTT or the REST API, which resets the interval timer.
+
+  To effectively disable automatic digitization, set a very large value such as `1440` (24 hours).
+</ParamField>
+
+## DataLogging section
+
+The `[DataLogging]` section controls whether readings are saved as CSV files on the SD card for historical analysis.
+
+```ini
+[DataLogging]
+DataLogActive = true
+DataFilesRetention = 3
+```
+
+<ParamField path="DataLogActive" type="boolean" default="true">
+  When `true`, each digitization result is appended to a daily CSV file at `/log/data/data_YYYY-MM-DD.csv` on the SD card. Files contain a timestamp, the raw reading, and the processed value.
+</ParamField>
+
+<ParamField path="DataFilesRetention" type="number" default="3">
+  Number of days to retain data log files. Older files are automatically deleted. Set to `0` to keep all files forever.
+</ParamField>
+
+<Warning>
+  SD cards have a finite number of write cycles. The firmware does not implement wear leveling. Logging every 5 minutes produces roughly 288 writes per day. Use `DataFilesRetention` to limit SD card wear by deleting old files automatically.
+</Warning>
+
+## Complete example
+
+```ini
+[PostProcessing]
+main.DecimalShift = 0
+main.AnalogDigitTransitionStart = 9.2
+main.ChangeRateThreshold = 2
+PreValueUse = true
+PreValueAgeStartup = 720
+main.AllowNegativeRates = false
+main.MaxRateValue = 0.05
+main.MaxRateType = AbsoluteChange
+main.ExtendedResolution = false
+main.IgnoreLeadingNaN = false
+ErrorMessage = true
+main.CheckDigitIncreaseConsistency = false
+
+[AutoTimer]
+Interval = 5
+
+[DataLogging]
+DataLogActive = true
+DataFilesRetention = 3
+```
